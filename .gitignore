@@ -1,0 +1,101 @@
+# Dependencies
+node_modules/
+vendor/
+lms/vendor/
+composer.lock
+package-lock.json
+yarn.lock
+
+# Build outputs
+webapp/lms-frontend/dist/
+webapp/lms-frontend/build/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Logs
+*.log
+logs/
+/var/log/apache2/php_errors.log
+/tmp/lms_api_errors.log
+
+# Cache
+*.cache
+.cache/
+smarty/templates_c/
+smarty/cache/
+lms/templates_c/
+lms/cache/
+lms/backups/
+
+# Temporary files
+*.tmp
+*.temp
+/tmp/
+
+# OS
+Thumbs.db
+.DS_Store
+
+# PHP
+*.php~
+*.phps
+
+# Test coverage
+coverage/
+.nyc_output/
+
+# PWA
+webapp/lms-frontend/dist/sw.js
+webapp/lms-frontend/dist/workbox-*.js
+
+# Oryginalny LMS - wyklucz wszystko oprócz naszych zmian
+# Wyklucz cały katalog lms/ oprócz naszego API
+lms/*
+!lms/api/
+lms/api/*
+!lms/api/index.php
+!lms/api/.htaccess
+!lms/api/check_user.php
+!lms/api/test_login.php
+
+# Wyklucz niepotrzebne katalogi oryginalnego LMS
+lms/modules/
+lms/templates/
+lms/userpanel/
+lms/img/
+lms/js/
+lms/css/
+lms/doc/
+lms/daemon/
+lms/contrib/
+lms/devel/
+lms/debian/
+lms/sample/
+lms/tests/
+lms/plugins/
+lms/documents/
+lms/bin/
+lms/storage/
+lms/.git/
+lms/.github/
+lms/.gitignore
+lms/.gitattributes
+lms/.htaccess
+lms/index.php
+lms/README.md
+lms/phpunit.xml
+lms/phpcs2.xml
+lms/phpcs3.xml
+lms/composer.json
+lms/composer.lock
