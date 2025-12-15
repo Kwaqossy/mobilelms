@@ -1,0 +1,1440 @@
+<?php
+
+//
+// LMS Mobile API Endpoint
+//
+
+// Wyłącz output buffering na samym początku
+if (ob_get_level() > 0) {
+    ob_end_clean();
+}
+
+// CORS headers - MUSZĄ być na samym początku, przed wszystkimi require_once
+// Pozwól na requesty z mobilelms.kobas.pl
+header('Access-Control-Allow-Origin: https://mobilelms.kobas.pl');
+header('Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS');
+header('Access-Control-Allow-Headers: Content-Type, Authorization');
+header('Access-Control-Allow-Credentials: true');
+
+// Handle preflight requests (OPTIONS) - PRZED wszystkimi require_once
+if (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
+    http_response_code(200);
+    exit();
+}
+
+// Error handling
+error_reporting(E_ALL);
+ini_set('display_errors', 0);
+ini_set('log_errors', 1);
+
+// Funkcja pomocnicza do logowania - zapisuje zarówno przez error_log jak i bezpośrednio do pliku
+function api_log($message, $context = []) {
+    $log_file = '/var/log/apache2/php_errors.log';
+    $timestamp = date('Y-m-d H:i:s');
+    $log_message = "[$timestamp] $message";
+    
+    if (!empty($context)) {
+        $log_message .= ' | Context: ' . json_encode($context, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+    $log_message .= PHP_EOL;
+    
+    // Próbuj przez error_log (standardowy sposób)
+    @error_log($message);
+    
+    // Backup - zapisz bezpośrednio do pliku (zawsze działa)
+    $written = @file_put_contents($log_file, $log_message, FILE_APPEND | LOCK_EX);
+    
+    // Jeśli główny plik nie działa, spróbuj /tmp (zawsze zapisywalny)
+    if ($written === false) {
+        $tmp_log = '/tmp/lms_api_errors.log';
+        @file_put_contents($tmp_log, $log_message, FILE_APPEND | LOCK_EX);
+    }
+    
+    // Dodatkowo zapisz do syslog jako backup
+    @error_log($message, 0);
+}
+
+// Ustaw error_log
+ini_set('error_log', '/var/log/apache2/php_errors.log');
+
+// Loguj każdy request na początku
+api_log('=== API REQUEST START ===');
+api_log('Request URI', ['uri' => $_SERVER['REQUEST_URI'] ?? 'UNKNOWN']);
+api_log('Request Method', ['method' => $_SERVER['REQUEST_METHOD'] ?? 'UNKNOWN']);
+
+// Define CONFIG_FILE PRZED require_once language.php (który go wymaga)
+define('CONFIG_FILE', DIRECTORY_SEPARATOR . 'etc' . DIRECTORY_SEPARATOR . 'lms' . DIRECTORY_SEPARATOR . 'lms.ini');
+
+require_once __DIR__ . '/../vendor/autoload.php';
+require_once __DIR__ . '/../lib/common.php';
+
+// Load configuration PRZED language.php (który używa ConfigHelper)
+$CONFIG = [];
+if (file_exists(CONFIG_FILE) && is_readable(CONFIG_FILE)) {
+    $CONFIG = (array) parse_ini_file(CONFIG_FILE, true);
+} else {
+    api_log('WARNING: Cannot read config file', ['file' => CONFIG_FILE]);
+}
+
+// NIE ładuj language.php tutaj - wymaga pełnej inicjalizacji LMS z bazą danych
+// Funkcje walidacji (check_ten, check_regon, etc.) będą dostępne tylko w handlerach
+// które mają już zainicjalizowaną bazę danych
+// require_once __DIR__ . '/../lib/language.php'; // ODKOMENTUJ TYLKO GDY BĘDZIE POTRZEBNE
+
+require_once __DIR__ . '/../lib/Utils.php';
+
+use Firebase\JWT\JWT;
+use Firebase\JWT\Key;
+
+// Set response header to JSON
+header('Content-Type: application/json');
+
+// Catch fatal errors
+register_shutdown_function(function() {
+    $error = error_get_last();
+    if ($error && in_array($error['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR])) {
+        // Wyczyść output buffer jeśli jest
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+        http_response_code(500);
+        header('Content-Type: application/json');
+        header('Access-Control-Allow-Origin: https://mobilelms.kobas.pl');
+        echo json_encode([
+            'error' => 'Server error: ' . $error['message'],
+            'file' => $error['file'] ?? 'unknown',
+            'line' => $error['line'] ?? 0
+        ]);
+        api_log('Fatal error in API', [
+            'message' => $error['message'],
+            'file' => $error['file'] ?? 'unknown',
+            'line' => $error['line'] ?? 0
+        ]);
+    }
+});
+
+// Konfiguracja już załadowana wyżej (przed language.php)
+
+// Global configuration
+// JWT secret key - z konfiguracji lub domyślny (do zmiany!)
+$jwt_secret_key = $CONFIG['api']['jwt_secret_key'] ?? $CONFIG['phpui']['jwt_secret_key'] ?? 'TWOJ_BARDZO_SEKRETNY_KLUCZ_JWT';
+if ($jwt_secret_key === 'TWOJ_BARDZO_SEKRETNY_KLUCZ_JWT') {
+    // Loguj ostrzeżenie jeśli używa domyślnego klucza
+    api_log('WARNING: Using default JWT secret key! Set api.jwt_secret_key in lms.ini');
+}
+$jwt_expire_time = isset($CONFIG['api']['jwt_expire_time']) ? (int)$CONFIG['api']['jwt_expire_time'] : 3600; // 1 godzina
+$jwt_algorithm = $CONFIG['api']['jwt_algorithm'] ?? 'HS256';
+
+// --- Helper Functions ---
+
+/**
+ * Standardowa funkcja do zwracania błędów
+ */
+function send_error($code, $message, $details = null) {
+    // Upewnij się, że CORS headers są ustawione
+    header('Access-Control-Allow-Origin: https://mobilelms.kobas.pl');
+    header('Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS');
+    header('Access-Control-Allow-Headers: Content-Type, Authorization');
+    header('Access-Control-Allow-Credentials: true');
+    header('Content-Type: application/json');
+    
+    http_response_code($code);
+    $response = ['error' => $message];
+    if ($details !== null) {
+        $response['details'] = $details;
+    }
+    // W trybie debug dodaj więcej informacji
+    if (isset($_GET['debug']) || isset($_SERVER['HTTP_X_DEBUG'])) {
+        $response['debug'] = [
+            'route' => $GLOBALS['route'] ?? 'unknown',
+            'method' => $_SERVER['REQUEST_METHOD'] ?? 'unknown',
+            'timestamp' => time()
+        ];
+    }
+    echo json_encode($response);
+    exit();
+}
+
+/**
+ * Inicjalizacja DB, Auth, SYSLOG, LMS
+ * Używa globalnych zmiennych, więc można wywołać wielokrotnie
+ */
+function init_lms_components() {
+    global $DB, $auth, $SYSLOG, $LMS, $LMSCache;
+    
+    // Załaduj definitions.php - zawiera stałe jak LOCATION_ADDRESS, BILLING_ADDRESS, etc.
+    if (!defined('LOCATION_ADDRESS')) {
+        require_once __DIR__ . '/../lib/definitions.php';
+    }
+    
+    if (!isset($DB)) {
+        $DB = LMSDB::getInstance();
+    }
+    
+    if (!isset($session)) {
+        $session = new Session($DB);
+    }
+    
+    if (!isset($auth)) {
+        $auth = new Auth($DB, $session);
+    }
+    
+    if (!isset($SYSLOG)) {
+        $SYSLOG = new SYSLOG($DB);
+    }
+    
+    if (!isset($LMS)) {
+        $LMS = new LMS($DB, $auth, $SYSLOG);
+    }
+    
+    if (!isset($LMSCache)) {
+        $LMSCache = new LMSCache();
+    }
+    
+    return ['DB' => $DB, 'auth' => $auth, 'SYSLOG' => $SYSLOG, 'LMS' => $LMS, 'LMSCache' => $LMSCache];
+}
+
+/**
+ * Walidacja pól klienta zgodna z LMS
+ * Uwaga: Funkcje check_ten, check_regon, etc. wymagają załadowania language.php
+ * które wymaga pełnej inicjalizacji LMS. Te funkcje będą dostępne tylko w handlerach
+ * które mają już zainicjalizowaną bazę danych.
+ */
+function validate_customer_data($input, $customerType) {
+    $errors = [];
+    $warnings = [];
+    
+    // Walidacja podstawowych pól
+    if (empty($input['lastname'])) {
+        $errors['lastname'] = 'Lastname/Company name is required';
+    }
+    
+    if ($customerType == 0 && empty($input['name'])) {
+        $errors['name'] = 'First name is required for private person';
+    }
+    
+    // Walidacja NIP (TEN) - tylko jeśli funkcja jest dostępna
+    if (!empty($input['taxid']) || !empty($input['ten'])) {
+        $ten = $input['taxid'] ?? $input['ten'] ?? '';
+        if (!empty($ten) && function_exists('check_ten')) {
+            $ten_valid = check_ten($ten);
+            if ($ten_valid === false) {
+                $warnings['ten'] = 'Incorrect Tax Exempt Number (NIP)';
+            }
+        }
+    }
+    
+    // Walidacja REGON - tylko jeśli funkcja jest dostępna
+    if (!empty($input['regon']) && function_exists('check_regon')) {
+        $regon_valid = check_regon($input['regon']);
+        if ($regon_valid === false) {
+            $errors['regon'] = 'Incorrect Business Registration Number (REGON)';
+        }
+    }
+    
+    // Walidacja PESEL (SSN) - tylko jeśli funkcja jest dostępna
+    if (!empty($input['ssn']) && function_exists('check_ssn')) {
+        $ssn_valid = check_ssn($input['ssn']);
+        if ($ssn_valid === false) {
+            $warnings['ssn'] = 'Incorrect Social Security Number (PESEL)';
+        }
+    }
+    
+    // Walidacja kodu pocztowego - tylko jeśli funkcja jest dostępna
+    if (!empty($input['address']['zip']) && function_exists('check_zip')) {
+        $zip_valid = check_zip($input['address']['zip']);
+        if ($zip_valid === false) {
+            $errors['address.zip'] = 'Incorrect ZIP code';
+        }
+    }
+    
+    // Walidacja email (zawsze dostępna w common.php)
+    if (!empty($input['email']) && function_exists('check_email')) {
+        $email_valid = check_email($input['email']);
+        if ($email_valid === false) {
+            $errors['email'] = 'Incorrect email address';
+        }
+    }
+    
+    // Walidacja telefonu (podstawowa)
+    if (!empty($input['phone']) && !preg_match('/^\+?[0-9\s\-]+$/', $input['phone'])) {
+        $errors['phone'] = 'Incorrect phone number format';
+    }
+    
+    return ['errors' => $errors, 'warnings' => $warnings];
+}
+
+// --- Simple Routing ---
+$request_uri = $_SERVER['REQUEST_URI'] ?? '/';
+$base_path = '/api'; // Upewnij się, że ta ścieżka jest zgodna z konfiguracją Apache
+
+// Usuń ewentualne parametry GET
+if (false !== $pos = strpos($request_uri, '?')) {
+    $request_uri = substr($request_uri, 0, $pos);
+}
+
+// Wyciągnij route
+if (strpos($request_uri, $base_path) === 0) {
+    $route = rtrim(rawurldecode(substr($request_uri, strlen($base_path))), '/');
+} else {
+    // Jeśli request_uri nie zaczyna się od /api, spróbuj wyciągnąć bezpośrednio
+    $route = rtrim(rawurldecode(parse_url($request_uri, PHP_URL_PATH)), '/');
+    if (strpos($route, '/api') === 0) {
+        $route = substr($route, 4);
+    }
+}
+
+// Jeśli route jest pusty, ustaw na '/'
+if (empty($route)) {
+    $route = '/';
+}
+
+// Debug routing (tylko jeśli ?debug w URL)
+if (isset($_GET['debug'])) {
+    api_log("API Debug - Route and URI", [
+        'route' => $route,
+        'method' => $_SERVER['REQUEST_METHOD'] ?? 'UNKNOWN',
+        'uri' => $_SERVER['REQUEST_URI'] ?? 'UNKNOWN'
+    ]);
+}
+
+// --- Middleware: JWT Authentication ---
+if ($route !== '/login') {
+    // Loguj że middleware jest wywoływany
+    api_log('JWT Middleware - START', ['route' => $route, 'method' => $_SERVER['REQUEST_METHOD'] ?? 'UNKNOWN']);
+    
+    $token = null;
+    if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+        $token = $_GET['token'] ?? null;
+    } else {
+        $input = json_decode(file_get_contents('php://input'), true);
+        $token = $input['token'] ?? null;
+    }
+
+    // Try multiple ways to get Authorization header (Apache doesn't always pass HTTP_AUTHORIZATION)
+    api_log('JWT Middleware - Route and Method', ['route' => $route, 'method' => $_SERVER['REQUEST_METHOD'] ?? 'UNKNOWN']);
+    api_log('JWT Middleware - HTTP_AUTHORIZATION', ['value' => isset($_SERVER['HTTP_AUTHORIZATION']) ? substr($_SERVER['HTTP_AUTHORIZATION'], 0, 50) . '...' : 'NOT SET']);
+    api_log('JWT Middleware - REDIRECT_HTTP_AUTHORIZATION', ['value' => isset($_SERVER['REDIRECT_HTTP_AUTHORIZATION']) ? substr($_SERVER['REDIRECT_HTTP_AUTHORIZATION'], 0, 50) . '...' : 'NOT SET']);
+    
+    // Debug: sprawdź wszystkie nagłówki
+    if (function_exists('apache_request_headers')) {
+        $all_headers = apache_request_headers();
+        api_log('JWT Middleware - All headers', ['headers' => $all_headers]);
+    }
+    
+    $auth_header = null;
+    if (isset($_SERVER['HTTP_AUTHORIZATION'])) {
+        $auth_header = $_SERVER['HTTP_AUTHORIZATION'];
+        api_log('JWT Middleware - Found in HTTP_AUTHORIZATION', ['preview' => substr($auth_header, 0, 50)]);
+    } elseif (isset($_SERVER['REDIRECT_HTTP_AUTHORIZATION'])) {
+        $auth_header = $_SERVER['REDIRECT_HTTP_AUTHORIZATION'];
+        api_log('JWT Middleware - Found in REDIRECT_HTTP_AUTHORIZATION', ['preview' => substr($auth_header, 0, 50)]);
+    } elseif (function_exists('apache_request_headers')) {
+        $headers = apache_request_headers();
+        if (isset($headers['Authorization'])) {
+            $auth_header = $headers['Authorization'];
+            api_log('JWT Middleware - Found in apache_request_headers[Authorization]', ['preview' => substr($auth_header, 0, 50)]);
+        } elseif (isset($headers['authorization'])) {
+            $auth_header = $headers['authorization'];
+            api_log('JWT Middleware - Found in apache_request_headers[authorization]', ['preview' => substr($auth_header, 0, 50)]);
+        }
+    }
+
+    if (!$token && $auth_header) {
+        if (preg_match('/Bearer\s+(\S+)/', $auth_header, $matches)) {
+            $token = $matches[1];
+        }
+    }
+    
+    if ($token) {
+        api_log('JWT Middleware - Token found', ['preview' => substr($token, 0, 20) . '...']);
+    } else {
+        api_log('JWT Middleware - No token found in request!');
+    }
+
+    if ($token) {
+        try {
+            // Initialize database BEFORE decoding JWT (some LMS code may need DB connection)
+            if (!isset($DB)) {
+                $DB = LMSDB::getInstance();
+            }
+            
+            error_log('JWT Middleware - Attempting decode with secret key length: ' . strlen($jwt_secret_key));
+            $decoded = JWT::decode($token, new Key($jwt_secret_key, $jwt_algorithm));
+            error_log('JWT Middleware - Decode successful, user ID: ' . $decoded->sub);
+            
+            // Initialize LMS components
+            init_lms_components();
+            
+            define('AUTH_USER_ID', $decoded->sub);
+            $_SESSION['id'] = $decoded->sub;
+            $_SESSION['user'] = $decoded->data->username;
+            error_log('JWT Middleware - Authentication successful for user: ' . $decoded->data->username);
+        } catch (Exception $e) {
+            $error_msg = $e->getMessage();
+            api_log('JWT decode error', [
+                'error' => $error_msg,
+                'token_preview' => substr($token ?? 'NULL', 0, 20),
+                'secret_key_preview' => substr($jwt_secret_key, 0, 10) . '...',
+                'secret_key_length' => strlen($jwt_secret_key),
+                'stack_trace' => $e->getTraceAsString()
+            ]);
+            
+            // Dodaj więcej szczegółów do odpowiedzi
+            $details = ['message' => $error_msg];
+            if (isset($_GET['debug']) || isset($_SERVER['HTTP_X_DEBUG'])) {
+                $details['token_preview'] = substr($token ?? 'NULL', 0, 20) . '...';
+                $details['secret_key_length'] = strlen($jwt_secret_key);
+            }
+            send_error(401, 'Unauthorized: ' . $error_msg, $details);
+        }
+    } else {
+        api_log('JWT Middleware - No token provided', ['route' => $route]);
+        send_error(401, 'Unauthorized: Token not provided', ['route' => $route]);
+    }
+}
+
+// --- Main Logic ---
+
+// Test endpoint - sprawdź czy routing działa
+if ($route === '/test' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
+    http_response_code(200);
+    header('Content-Type: application/json');
+    header('Access-Control-Allow-Origin: https://mobilelms.kobas.pl');
+    echo json_encode([
+        'status' => 'ok', 
+        'route' => $route, 
+        'method' => $_SERVER['REQUEST_METHOD'] ?? 'UNKNOWN', 
+        'uri' => $_SERVER['REQUEST_URI'] ?? 'UNKNOWN',
+        'headers' => [
+            'HTTP_AUTHORIZATION' => $_SERVER['HTTP_AUTHORIZATION'] ?? 'NOT SET',
+            'REDIRECT_HTTP_AUTHORIZATION' => $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? 'NOT SET'
+        ],
+        'apache_headers' => function_exists('apache_request_headers') ? apache_request_headers() : 'NOT AVAILABLE'
+    ]);
+    exit();
+}
+
+// Debug endpoint - sprawdź JWT bez autoryzacji
+if ($route === '/debug/auth' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
+    header('Access-Control-Allow-Origin: https://mobilelms.kobas.pl');
+    header('Content-Type: application/json');
+    
+    $token = null;
+    $auth_header = null;
+    
+    // Sprawdź wszystkie możliwe źródła tokena
+    if (isset($_SERVER['HTTP_AUTHORIZATION'])) {
+        $auth_header = $_SERVER['HTTP_AUTHORIZATION'];
+        if (preg_match('/Bearer\s+(\S+)/', $auth_header, $matches)) {
+            $token = $matches[1];
+        }
+    } elseif (isset($_SERVER['REDIRECT_HTTP_AUTHORIZATION'])) {
+        $auth_header = $_SERVER['REDIRECT_HTTP_AUTHORIZATION'];
+        if (preg_match('/Bearer\s+(\S+)/', $auth_header, $matches)) {
+            $token = $matches[1];
+        }
+    } elseif (function_exists('apache_request_headers')) {
+        $headers = apache_request_headers();
+        if (isset($headers['Authorization'])) {
+            $auth_header = $headers['Authorization'];
+            if (preg_match('/Bearer\s+(\S+)/', $auth_header, $matches)) {
+                $token = $matches[1];
+            }
+        }
+    }
+    
+    $result = [
+        'route' => $route,
+        'method' => $_SERVER['REQUEST_METHOD'] ?? 'UNKNOWN',
+        'token_found' => $token !== null,
+        'token_preview' => $token ? substr($token, 0, 20) . '...' : null,
+        'auth_header_found' => $auth_header !== null,
+        'auth_header_preview' => $auth_header ? substr($auth_header, 0, 50) . '...' : null,
+        'server_vars' => [
+            'HTTP_AUTHORIZATION' => isset($_SERVER['HTTP_AUTHORIZATION']) ? substr($_SERVER['HTTP_AUTHORIZATION'], 0, 50) . '...' : 'NOT SET',
+            'REDIRECT_HTTP_AUTHORIZATION' => isset($_SERVER['REDIRECT_HTTP_AUTHORIZATION']) ? substr($_SERVER['REDIRECT_HTTP_AUTHORIZATION'], 0, 50) . '...' : 'NOT SET',
+        ],
+        'apache_headers' => function_exists('apache_request_headers') ? apache_request_headers() : 'NOT AVAILABLE',
+        'jwt_secret_key_length' => strlen($jwt_secret_key),
+        'jwt_secret_key_preview' => substr($jwt_secret_key, 0, 10) . '...'
+    ];
+    
+    // Spróbuj zdekodować token jeśli istnieje
+    if ($token) {
+        try {
+            $decoded = JWT::decode($token, new Key($jwt_secret_key, $jwt_algorithm));
+            $result['decode_success'] = true;
+            $result['decoded'] = [
+                'user_id' => $decoded->sub,
+                'username' => $decoded->data->username ?? 'unknown',
+                'exp' => $decoded->exp ?? null,
+                'expired' => isset($decoded->exp) && $decoded->exp < time()
+            ];
+        } catch (Exception $e) {
+            $result['decode_success'] = false;
+            $result['decode_error'] = $e->getMessage();
+        }
+    }
+    
+    http_response_code(200);
+    echo json_encode($result);
+    exit();
+}
+
+if ($route === '/login' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+    handle_login();
+    exit(); // Upewnij się, że nic więcej nie jest wykonywane
+} elseif ($route === '/clients' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    handle_get_clients();
+} elseif ($route === '/clients' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    handle_create_client();
+} elseif (preg_match('/^\/clients\/(\d+)$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    handle_get_client_details($matches[1]);
+} elseif (preg_match('/^\/clients\/(\d+)\/contacts$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    handle_add_client_contact($matches[1]);
+} elseif (preg_match('/^\/clients\/(\d+)\/nodes$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    handle_create_node($matches[1]);
+} elseif ($route === '/networks' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    handle_get_networks();
+} elseif ($route === '/tickets' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    handle_get_tickets();
+} elseif (preg_match('/^\/tickets\/(\d+)$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    handle_get_ticket_details($matches[1]);
+} elseif (preg_match('/^\/tickets\/(\d+)\/status$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'PATCH') {
+    handle_update_ticket_status($matches[1]);
+} elseif ($route === '/queues' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    handle_get_queues();
+} elseif ($route === '/nodes' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    handle_get_nodes();
+} elseif (preg_match('/^\/nodes\/(\d+)$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    handle_get_node_details($matches[1]);
+} elseif (preg_match('/^\/nodes\/(\d+)$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'PATCH') {
+    handle_update_node($matches[1]);
+} elseif ($route === '/dashboard/stats' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    handle_dashboard_stats();
+} elseif ($route === '/gus/search' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    handle_gus_search();
+} else {
+    http_response_code(404);
+    echo json_encode(['error' => 'Endpoint not found']);
+}
+
+// --- Handlers ---
+
+function handle_login() {
+    global $jwt_secret_key, $jwt_expire_time, $jwt_algorithm;
+    
+    // Upewnij się, że nagłówki są ustawione
+    header('Content-Type: application/json');
+    
+    // Wyłącz output buffering jeśli jest włączony
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+    
+    // Loguj że funkcja została wywołana
+    api_log('handle_login() called');
+
+    try {
+        $input_raw = file_get_contents('php://input');
+        api_log('handle_login() - Raw input received', ['length' => strlen($input_raw)]);
+        $input = json_decode($input_raw, true);
+        
+        if (json_last_error() !== JSON_ERROR_NONE) {
+            api_log('handle_login() - JSON decode error', ['error' => json_last_error_msg()]);
+            send_error(400, 'Invalid JSON: ' . json_last_error_msg());
+        }
+        $username = $input['username'] ?? '';
+        $password = $input['password'] ?? '';
+
+        if (empty($username) || empty($password)) {
+            send_error(400, 'Username and password are required');
+        }
+
+        // Initialize database
+        $DB = LMSDB::getInstance();
+
+        // Set login form data BEFORE creating Auth/Session objects
+        $_POST['loginform'] = ['login' => $username, 'pwd' => $password];
+        
+        // Use the client's real IP if available
+        if (!isset($_SERVER['REMOTE_ADDR'])) {
+            $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+        }
+
+        // Create new session and auth objects for this login attempt
+        $session_login = new Session($DB);
+        $auth_login = new Auth($DB, $session_login);
+        
+        // Check if login was successful
+        if ($auth_login->islogged && !$auth_login->nousers) {
+            // Get user ID and name using static methods (private properties)
+            $user_id = Auth::GetCurrentUser();
+            $user_name = Auth::GetCurrentUserName();
+        
+        if ($user_id) {
+            $issued_at = time();
+            $expiration_time = $issued_at + $jwt_expire_time;
+            $payload = [
+                'iat' => $issued_at,
+                'exp' => $expiration_time,
+                'sub' => $user_id,
+                'data' => [
+                    'username' => $user_name,
+                    'login' => $username
+                ]
+            ];
+            $jwt = JWT::encode($payload, $jwt_secret_key, $jwt_algorithm);
+            api_log('Login successful', [
+                'user_id' => $user_id,
+                'username' => $username,
+                'token_preview' => substr($jwt, 0, 20) . '...'
+            ]);
+            
+            http_response_code(200);
+            echo json_encode([
+                'token' => $jwt, 
+                'expires_in' => $jwt_expire_time,
+                'user' => [
+                    'id' => $user_id,
+                    'name' => $user_name,
+                    'login' => $username
+                ]
+            ]);
+        } else {
+            http_response_code(401);
+            echo json_encode(['error' => 'Authentication failed: user ID not found']);
+        }
+        $session_login->close();
+    } else {
+        $error_msg = 'Invalid credentials';
+        
+        // Get specific error message if available
+        if ($auth_login->error) {
+            $error_msg = $auth_login->error;
+        } elseif ($auth_login->nousers) {
+            $error_msg = 'No users in database';
+        }
+        
+        http_response_code(401);
+        header('Content-Type: application/json');
+        echo json_encode(['error' => $error_msg]);
+        api_log('Login failed', ['error' => $error_msg, 'username' => $username ?? 'UNKNOWN']);
+        $session_login->close();
+    }
+    } catch (Throwable $e) {
+        api_log('Login error details', [
+            'username' => $username ?? 'UNKNOWN',
+            'error' => $e->getMessage(),
+            'file' => $e->getFile(),
+            'line' => $e->getLine(),
+            'trace' => $e->getTraceAsString()
+        ]);
+        http_response_code(500);
+        header('Content-Type: application/json');
+        $errorResponse = ['error' => 'Login error: ' . $e->getMessage()];
+        if (isset($_GET['debug'])) {
+            $errorResponse['file'] = $e->getFile();
+            $errorResponse['line'] = $e->getLine();
+            $errorResponse['trace'] = $e->getTraceAsString();
+        }
+        echo json_encode($errorResponse);
+        api_log('Login error (catch block)', [
+            'error' => $e->getMessage(),
+            'file' => $e->getFile(),
+            'line' => $e->getLine()
+        ]);
+        exit();
+    }
+}
+
+function handle_get_clients() {
+    global $DB;
+    $search_query = $_GET['search'] ?? '';
+    $page = (int)($_GET['page'] ?? 1);
+    $limit = 50; 
+    $offset = ($page - 1) * $limit;
+
+    try {
+        $sql = "SELECT 
+            c.id, 
+            c.name, 
+            c.lastname,
+            " . $DB->Concat('c.lastname', "' '", 'c.name') . " AS customername,
+            c.status,
+            c.ssn,
+            c.ten AS taxid,
+            c.regon,
+            c.deleted
+        FROM customers c
+        WHERE c.deleted = 0";
+
+        $params = [];
+        
+        if (!empty($search_query)) {
+            $sql .= " AND (c.name LIKE ? OR " . $DB->Concat('UPPER(c.lastname)', "' '", 'c.name') . " LIKE ? 
+                      OR c.ssn LIKE ? OR c.ten LIKE ? OR c.regon LIKE ?)";
+            $search_param = '%' . $search_query . '%';
+            $params = array_fill(0, 5, $search_param);
+        }
+
+        $sql .= " ORDER BY c.lastname, c.name LIMIT ? OFFSET ?";
+        $params[] = $limit;
+        $params[] = $offset;
+
+        $clients = $DB->GetAll($sql, $params);
+        
+        http_response_code(200);
+        echo json_encode($clients ?: []);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Database error: ' . $e->getMessage()]);
+    }
+}
+
+function handle_create_client() {
+    global $DB, $auth, $SYSLOG, $CUSTOMERFLAGS, $LMS;
+    
+    // Define constants if not already defined
+    if (!defined('CONTACT_EMAIL')) {
+        define('CONTACT_EMAIL', 8);
+        define('CONTACT_LANDLINE', 4);
+        define('CONTACT_MOBILE', 1);
+        define('BILLING_ADDRESS', 1);
+        define('POSTAL_ADDRESS', 0);
+    }
+    
+    $input = json_decode(file_get_contents('php://input'), true);
+
+    $name = $input['name'] ?? '';
+    $lastname = $input['lastname'] ?? '';
+    $status = $input['status'] ?? 3;
+    $customerType = $input['type'] ?? 0;
+
+    // Walidacja podstawowych pól
+    if (empty($lastname)) {
+        send_error(400, 'Lastname/Company name is required');
+    }
+    
+    if (empty($name) && $customerType == 0) {
+        send_error(400, 'First name is required for private person');
+    }
+    
+    // Walidacja zgodna z LMS
+    $validation = validate_customer_data($input, $customerType);
+    if (!empty($validation['errors'])) {
+        send_error(400, 'Validation failed', $validation['errors']);
+    }
+    
+    // Jeśli są warnings, zwróć je w odpowiedzi (ale kontynuuj)
+    $hasWarnings = !empty($validation['warnings']);
+
+    $customerManager = new LMSCustomerManager($DB, $auth, null, $SYSLOG);
+
+    // Generuj PIN jeśli nie podano
+    $pin = $input['pin'] ?? null;
+    if (empty($pin)) {
+        // Generuj losowy PIN (4-6 cyfr)
+        $pin = str_pad(rand(1000, 999999), 6, '0', STR_PAD_LEFT);
+    }
+
+    // Przygotuj dane zgodnie z formatem customerAdd()
+    $data = [
+        'name' => $name,
+        'lastname' => $lastname,
+        'altname' => $input['altname'] ?? '',
+        'status' => $status,
+        'type' => $input['type'] ?? 0, // 0 = osoba, 1 = firma
+        'ten' => $input['taxid'] ?? $input['ten'] ?? '',
+        'ssn' => $input['ssn'] ?? '',
+        'regon' => $input['regon'] ?? '',
+        'rbe' => $input['rbe'] ?? '',
+        'rbename' => $input['rbename'] ?? '',
+        'ict' => $input['ict'] ?? 0, // Typ dokumentu tożsamości
+        'icn' => $input['icn'] ?? '', // Numer dokumentu
+        'icexpires' => $input['icexpires'] ?? null, // Data ważności dokumentu
+        'info' => $input['info'] ?? '',
+        'notes' => $input['notes'] ?? '',
+        'message' => $input['message'] ?? '',
+        'documentmemo' => $input['documentmemo'] ?? '',
+        'pin' => $pin,
+        'cutoffstop' => $input['cutoffstop'] ?? 0,
+        'cutoffstopindefinitely' => $input['cutoffstopindefinitely'] ?? 0,
+        'paytime' => $input['paytime'] ?? -1, // -1 = domyślny
+        'paytype' => $input['paytype'] ?? null,
+        'divisionid' => $input['divisionid'] ?? null,
+        'origin' => $input['origin'] ?? null,
+        'flags' => $input['flags'] ?? [],
+        'group' => $input['group'] ?? [],
+        'extids' => $input['extids'] ?? [],
+        'consents' => $input['consents'] ?? [],
+        'addresses' => []
+    ];
+
+    // Obsługa adresów
+    if (!empty($input['address'])) {
+        // Pojedynczy adres (backward compatibility)
+        $addr = $input['address'];
+        $data['addresses'][] = [
+            'location_address_type' => BILLING_ADDRESS,
+            'location_zip' => $addr['zip'] ?? $addr['location_zip'] ?? '',
+            'location_city_name' => $addr['city'] ?? $addr['location_city_name'] ?? '',
+            'location_street_name' => $addr['street'] ?? $addr['location_street_name'] ?? '',
+            'location_house' => $addr['house'] ?? $addr['location_house'] ?? '',
+            'location_flat' => $addr['flat'] ?? $addr['location_flat'] ?? '',
+            'location_state_name' => $addr['state'] ?? $addr['location_state_name'] ?? '',
+            'location_country_id' => $addr['location_country_id'] ?? 1,
+            'location_postoffice' => $addr['location_postoffice'] ?? '',
+            'location_longitude' => $addr['longitude'] ?? $addr['location_longitude'] ?? null,
+            'location_latitude' => $addr['latitude'] ?? $addr['location_latitude'] ?? null,
+        ];
+    } elseif (!empty($input['addresses']) && is_array($input['addresses'])) {
+        // Wiele adresów (nowy format)
+        foreach ($input['addresses'] as $addr) {
+            $data['addresses'][] = [
+                'location_address_type' => $addr['location_address_type'] ?? BILLING_ADDRESS,
+                'location_zip' => $addr['location_zip'] ?? '',
+                'location_city_name' => $addr['location_city_name'] ?? '',
+                'location_street_name' => $addr['location_street_name'] ?? '',
+                'location_house' => $addr['location_house'] ?? '',
+                'location_flat' => $addr['location_flat'] ?? '',
+                'location_state_name' => $addr['location_state_name'] ?? '',
+                'location_country_id' => $addr['location_country_id'] ?? 1,
+                'location_postoffice' => $addr['location_postoffice'] ?? '',
+                'location_longitude' => $addr['location_longitude'] ?? null,
+                'location_latitude' => $addr['location_latitude'] ?? null,
+                'teryt' => $addr['teryt'] ?? null,
+            ];
+        }
+    }
+
+    // Obsługa kontaktów
+    $contacts = [];
+    if (!empty($input['contacts']) && is_array($input['contacts'])) {
+        // Nowy format - tablica kontaktów
+        $contacts = $input['contacts'];
+    } else {
+        // Backward compatibility - pojedyncze pola
+        if (!empty($input['email'])) {
+            $contacts[] = ['type' => CONTACT_EMAIL, 'contact' => $input['email'], 'name' => $input['email_name'] ?? ''];
+        }
+        if (!empty($input['phone'])) {
+            $contacts[] = ['type' => CONTACT_LANDLINE, 'contact' => $input['phone'], 'name' => $input['phone_name'] ?? ''];
+        }
+    }
+
+    try {
+        $client_id = $customerManager->customerAdd($data);
+        
+        if ($client_id > 0) {
+            // Dodaj kontakty
+            foreach ($contacts as $contact) {
+                $contactType = $contact['type'] ?? CONTACT_EMAIL;
+                $contactValue = $contact['contact'] ?? '';
+                $contactName = $contact['name'] ?? '';
+                
+                if (!empty($contactValue)) {
+                    $DB->Execute(
+                        'INSERT INTO customercontacts (customerid, type, contact, name) VALUES (?, ?, ?, ?)',
+                        [$client_id, $contactType, $contactValue, $contactName]
+                    );
+                }
+            }
+            
+            http_response_code(201);
+            $response = ['id' => $client_id, 'message' => 'Client created successfully'];
+            if ($hasWarnings) {
+                $response['warnings'] = $validation['warnings'];
+            }
+            echo json_encode($response);
+        } else {
+            send_error(500, 'Failed to create client');
+        }
+    } catch (Exception $e) {
+        send_error(500, 'Database error: ' . $e->getMessage());
+    }
+}
+
+function handle_add_client_contact($client_id) {
+    global $DB;
+    $input = json_decode(file_get_contents('php://input'), true);
+    
+    $contact = $input['contact'] ?? '';
+    $type = $input['type'] ?? 1;
+    $name = $input['name'] ?? '';
+
+    if (empty($contact)) {
+        http_response_code(400);
+        echo json_encode(['error' => 'Contact value is required']);
+        return;
+    }
+
+    try {
+        $DB->Execute('INSERT INTO customercontacts (customerid, type, contact, name) VALUES (?, ?, ?, ?)', [$client_id, $type, $contact, $name]);
+        http_response_code(201);
+        echo json_encode(['message' => 'Contact added']);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Database error: ' . $e->getMessage()]);
+    }
+}
+
+function handle_get_client_details($client_id) {
+    global $DB;
+    $client = $DB->GetRow("SELECT id, name, lastname, status, address, taxid, email, phone, ssn, balance FROM customers WHERE id = ? AND deleted = 0", [$client_id]);
+
+    if (!$client) {
+        http_response_code(404);
+        echo json_encode(['error' => 'Client not found']);
+        return;
+    }
+    
+    $client['fullname'] = trim($client['lastname'] . ' ' . $client['name']);
+    $nodes = $DB->GetAll("SELECT n.id, n.name, INET_NTOA(n.ipaddr) AS ip_address, vnm.mac FROM nodes n LEFT JOIN vnodes_mac vnm ON n.id = vnm.nodeid WHERE n.ownerid = ?", [$client_id]);
+    $client['nodes'] = $nodes ?: [];
+    
+    $contacts = $DB->GetAll("SELECT id, type, contact, name FROM customercontacts WHERE customerid = ?", [$client_id]);
+    $client['contacts'] = $contacts ?: [];
+
+    http_response_code(200);
+    echo json_encode($client);
+}
+
+function handle_get_networks() {
+    global $DB;
+    $sql = "SELECT id, name, INET_NTOA(address) AS address, INET_NTOA(mask) AS mask, INET_NTOA(gateway) AS gateway, disabled FROM networks";
+    try {
+        $networks = $DB->GetAll($sql);
+        http_response_code(200);
+        echo json_encode($networks);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Database error: ' . $e->getMessage()]);
+    }
+}
+
+function handle_create_node($client_id) {
+    global $DB;
+    $input = json_decode(file_get_contents('php://input'), true);
+
+    $name = $input['name'] ?? null;
+    $network_id = $input['network_id'] ?? null;
+    $ip_address = $input['ip_address'] ?? null;
+    $mac_address = $input['mac_address'] ?? null;
+
+    if (empty($name) || empty($network_id) || empty($ip_address) || empty($mac_address)) {
+        http_response_code(400);
+        echo json_encode(['error' => 'Name, network_id, ip_address, and mac_address are required']);
+        return;
+    }
+
+    $client_exists = $DB->GetOne("SELECT 1 FROM customers WHERE id = ?", [$client_id]);
+    if (!$client_exists) {
+        http_response_code(404);
+        echo json_encode(['error' => 'Client not found']);
+        return;
+    }
+
+    $sql_node = "INSERT INTO nodes (name, ownerid, ipaddr, netid, creatorid, creationdate, moddate) VALUES (?, ?, INET_ATON(?), ?, ?, ?, ?)";
+    try {
+        $DB->Execute($sql_node, [
+            $name,
+            $client_id,
+            $ip_address,
+            $network_id,
+            AUTH_USER_ID, 
+            time(),
+            time(),
+        ]);
+        $node_id = $DB->GetLastInsertID();
+
+        $sql_mac = "INSERT INTO macs (nodeid, mac) VALUES (?, ?)";
+        $DB->Execute($sql_mac, [
+            $node_id,
+            $mac_address,
+        ]);
+
+        http_response_code(201);
+        echo json_encode(['id' => $node_id, 'message' => 'Node created successfully']);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Database error: ' . $e->getMessage()]);
+    }
+}
+
+function handle_get_tickets() {
+    global $DB, $auth, $SYSLOG;
+    $helpdesk = new LMSHelpdeskManager($DB, $auth, null, $SYSLOG);
+    $params = [];
+    if (isset($_GET['status'])) {
+        $params['state'] = (int)$_GET['status'];
+    } else {
+         $params['state'] = -1; 
+    }
+    if (isset($_GET['limit'])) {
+        $params['limit'] = (int)$_GET['limit'];
+    }
+    try {
+        $tickets = $helpdesk->GetQueueContents($params);
+        http_response_code(200);
+        echo json_encode($tickets);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error fetching tickets: ' . $e->getMessage()]);
+    }
+}
+
+function handle_get_ticket_details($id) {
+    global $DB, $auth, $SYSLOG;
+    $helpdesk = new LMSHelpdeskManager($DB, $auth, null, $SYSLOG);
+    try {
+        $ticket = $helpdesk->GetTicketContents($id);
+        if (!$ticket) {
+            http_response_code(404);
+            echo json_encode(['error' => 'Ticket not found']);
+            return;
+        }
+        http_response_code(200);
+        echo json_encode($ticket);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error fetching ticket details: ' . $e->getMessage()]);
+    }
+}
+
+function handle_update_ticket_status($id) {
+    global $DB, $auth, $SYSLOG;
+    $helpdesk = new LMSHelpdeskManager($DB, $auth, null, $SYSLOG);
+    $input = json_decode(file_get_contents('php://input'), true);
+    $status = $input['status'] ?? null;
+    if ($status === null) {
+        http_response_code(400);
+        echo json_encode(['error' => 'Status is required']);
+        return;
+    }
+    try {
+        $helpdesk->TicketChange($id, ['state' => (int)$status]);
+        http_response_code(200);
+        echo json_encode(['message' => 'Ticket status updated']);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error updating ticket: ' . $e->getMessage()]);
+    }
+}
+
+function handle_get_queues() {
+    global $DB, $auth, $SYSLOG;
+    $helpdesk = new LMSHelpdeskManager($DB, $auth, null, $SYSLOG);
+    try {
+        $queues = $helpdesk->GetQueueList([]);
+        http_response_code(200);
+        echo json_encode($queues);
+    } catch (Exception $e) {
+         http_response_code(500);
+         echo json_encode(['error' => 'Error fetching queues: ' . $e->getMessage()]);
+    }
+}
+
+function handle_get_nodes() {
+    global $DB, $auth, $SYSLOG, $LMSCache;
+    $nodeManager = new LMSNodeManager($DB, $auth, $LMSCache, $SYSLOG);
+    $params = [];
+    if (isset($_GET['search'])) {
+        $params['name'] = $_GET['search'];
+    }
+    $limit = (int)($_GET['limit'] ?? 20);
+    $params['limit'] = $limit;
+    
+    try {
+        $nodes = $nodeManager->GetNodeList($params);
+        http_response_code(200);
+        echo json_encode($nodes);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error fetching nodes: ' . $e->getMessage()]);
+    }
+}
+
+function handle_get_node_details($id) {
+    global $DB, $auth, $SYSLOG, $LMSCache;
+    $nodeManager = new LMSNodeManager($DB, $auth, $LMSCache, $SYSLOG);
+    try {
+        $node = $nodeManager->GetNode($id);
+        if (!$node) {
+            http_response_code(404);
+            echo json_encode(['error' => 'Node not found']);
+            return;
+        }
+        // Include MAC
+        $node['mac'] = $nodeManager->GetNodeMACByID($id); // Helper or standard key?
+        // GetNode usually returns MAC in specific format or separate table link.
+        // Let's check GetNode output keys if possible. 
+        // Assuming GetNode returns basic info.
+        
+        http_response_code(200);
+        echo json_encode($node);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error fetching node: ' . $e->getMessage()]);
+    }
+}
+
+function handle_update_node($id) {
+    global $DB, $auth, $SYSLOG, $LMSCache;
+    $nodeManager = new LMSNodeManager($DB, $auth, $LMSCache, $SYSLOG);
+    $input = json_decode(file_get_contents('php://input'), true);
+
+    try {
+        $node = $nodeManager->GetNode($id);
+        if (!$node) {
+            http_response_code(404);
+            echo json_encode(['error' => 'Node not found']);
+            return;
+        }
+        
+        $data = $node;
+        if (isset($input['name'])) $data['name'] = $input['name'];
+        if (isset($input['ip_address'])) $data['ipaddr'] = $input['ip_address'];
+        
+        if (isset($input['latitude'])) $data['latitude'] = $input['latitude'];
+        if (isset($input['longitude'])) $data['longitude'] = $input['longitude'];
+        
+        $nodeManager->NodeUpdate($data);
+        
+        if (isset($input['mac_address'])) {
+            $DB->Execute('UPDATE macs SET mac = ? WHERE nodeid = ? LIMIT 1', [$input['mac_address'], $id]);
+        }
+        
+        http_response_code(200);
+        echo json_encode(['message' => 'Node updated']);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error updating node: ' . $e->getMessage()]);
+    }
+}
+
+function handle_dashboard_stats() {
+    global $DB, $auth, $SYSLOG, $LMS, $LMSCache, $CSTATUSES;
+    
+    // Initialize components if needed
+    init_lms_components();
+    
+    // Define RT constants if not already defined (needed for RTStats)
+    if (!defined('RT_NEW')) {
+        define('RT_NEW', 0);
+        define('RT_OPEN', 1);
+        define('RT_RESOLVED', 2);
+        define('RT_DEAD', 3);
+    }
+    
+    // Define customer status constants if not already defined (needed for CustomerStats)
+    if (!defined('CSTATUS_INTERESTED')) {
+        define('CSTATUS_INTERESTED', 1);
+        define('CSTATUS_WAITING', 2);
+        define('CSTATUS_CONNECTED', 3);
+        define('CSTATUS_DISCONNECTED', 4);
+        define('CSTATUS_DEBT_COLLECTION', 5);
+        define('CSTATUS_LAST', 5);
+    }
+    
+    // Define $CSTATUSES global if not already defined (needed for CustomerStats)
+    if (!isset($CSTATUSES) || empty($CSTATUSES)) {
+        $CSTATUSES = array(
+            CSTATUS_CONNECTED => array('alias' => 'connected'),
+            CSTATUS_WAITING => array('alias' => 'awaiting'),
+            CSTATUS_INTERESTED => array('alias' => 'interested'),
+            CSTATUS_DISCONNECTED => array('alias' => 'disconnected'),
+            CSTATUS_DEBT_COLLECTION => array('alias' => 'debtcollection')
+        );
+    }
+    
+    try {
+        $helpdesk = new LMSHelpdeskManager($DB, $auth, null, $SYSLOG);
+        $nodeManager = new LMSNodeManager($DB, $auth, $LMSCache, $SYSLOG);
+        
+        // Statystyki zgłoszeń
+        $rtStats = $LMS->RTStats();
+        $ticketStats = [
+            'new' => 0,
+            'open' => 0,
+            'resolved' => 0,
+            'total' => 0
+        ];
+        
+        if ($rtStats && is_array($rtStats)) {
+            foreach ($rtStats as $stat) {
+                $ticketStats['new'] += (int)($stat['new'] ?? 0);
+                $ticketStats['open'] += (int)($stat['opened'] ?? 0);
+                $ticketStats['resolved'] += (int)($stat['resolved'] ?? 0);
+            }
+            $ticketStats['total'] = $ticketStats['new'] + $ticketStats['open'] + $ticketStats['resolved'];
+        }
+        
+        // Statystyki węzłów
+        $nodeStats = $LMS->NodeStats();
+        $nodes = [
+            'total' => (int)($nodeStats['connected'] ?? 0) + (int)($nodeStats['disconnected'] ?? 0),
+            'active' => (int)($nodeStats['connected'] ?? 0),
+            'inactive' => (int)($nodeStats['disconnected'] ?? 0),
+            'online' => (int)($nodeStats['online'] ?? 0),
+            'with_warning' => (int)($nodeStats['withwarning'] ?? 0)
+        ];
+        
+        // Statystyki klientów
+        $customerStats = $LMS->CustomerStats();
+        $customers = [
+            'total' => (int)($customerStats['total'] ?? 0),
+            'active' => 0
+        ];
+        
+        // Sumuj aktywnych klientów (status 3 = aktywny w LMS)
+        if (isset($customerStats['indebted'])) {
+            $customers['active'] = $customers['total'] - (int)($customerStats['indebted'] ?? 0);
+        } else {
+            $customers['active'] = $customers['total'];
+        }
+        
+        // Pilne zadania - zgłoszenia z deadline w ciągu 24h
+        $urgentTickets = [];
+        $userid = Auth::GetCurrentUser();
+        $categories = $helpdesk->GetUserCategories($userid);
+        
+        if (!empty($categories)) {
+            $catids = [];
+            foreach ($categories as $category) {
+                $catids[] = $category['id'];
+            }
+            
+            $now = time();
+            $deadlineThreshold = $now + (24 * 60 * 60); // 24 godziny
+            
+            $urgent = $DB->GetAll(
+                'SELECT t.id, t.subject, t.deadline, t.state, c.name AS customername
+                FROM rttickets t
+                LEFT JOIN rtticketcategories tc ON t.id = tc.ticketid
+                LEFT JOIN rtrights r ON r.queueid = t.queueid AND r.userid = ?
+                LEFT JOIN customers c ON t.customerid = c.id
+                WHERE tc.categoryid IN (' . implode(',', $catids) . ')
+                AND (r.rights > 0 OR t.owner = ? OR t.verifierid = ?)
+                AND t.deadline > 0 AND t.deadline <= ?
+                AND t.state NOT IN (' . RT_RESOLVED . ', ' . RT_DEAD . ')
+                ORDER BY t.deadline ASC
+                LIMIT 10',
+                [$userid, $userid, $userid, $deadlineThreshold]
+            );
+            
+            if ($urgent) {
+                foreach ($urgent as $ticket) {
+                    $urgentTickets[] = [
+                        'type' => 'ticket',
+                        'id' => (int)$ticket['id'],
+                        'subject' => $ticket['subject'],
+                        'deadline' => (int)$ticket['deadline'],
+                        'state' => (int)$ticket['state'],
+                        'customername' => $ticket['customername'] ?? ''
+                    ];
+                }
+            }
+        }
+        
+        // Węzły z problemami (z warning)
+        $problemNodes = [];
+        if ($nodes['with_warning'] > 0) {
+            $problemNodesList = $DB->GetAll(
+                'SELECT n.id, n.name, c.lastname, c.name AS firstname
+                FROM nodes n
+                JOIN customerview c ON n.ownerid = c.id
+                WHERE n.warning = 1 AND n.deleted = 0
+                LIMIT 5'
+            );
+            
+            if ($problemNodesList) {
+                foreach ($problemNodesList as $node) {
+                    $problemNodes[] = [
+                        'type' => 'node',
+                        'id' => (int)$node['id'],
+                        'name' => $node['name'],
+                        'customername' => trim(($node['lastname'] ?? '') . ' ' . ($node['firstname'] ?? ''))
+                    ];
+                }
+            }
+        }
+        
+        $result = [
+            'tickets' => $ticketStats,
+            'nodes' => $nodes,
+            'customers' => $customers,
+            'urgent' => array_merge($urgentTickets, $problemNodes)
+        ];
+        
+        http_response_code(200);
+        echo json_encode($result);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error fetching dashboard stats: ' . $e->getMessage()]);
+    }
+}
+
+/**
+ * Pobiera dane firmy z API Ministerstwa Finansów po numerze NIP
+ * Używa wl-api.mf.gov.pl - nie wymaga klucza API
+ */
+function getCompanyDataByNIP(string $nip): ?array {
+    // Usuń wszystkie znaki poza cyframi
+    $nip = preg_replace('/[^0-9]/', '', $nip);
+    
+    // Walidacja NIP (musi mieć 10 cyfr)
+    if (strlen($nip) !== 10) {
+        return null;
+    }
+    
+    try {
+        // Użyj API Ministerstwa Finansów - publiczne API, nie wymaga klucza
+        $url = "https://wl-api.mf.gov.pl/api/search/nip/{$nip}?date=" . date('Y-m-d');
+        
+        $options = [
+            'http' => [
+                'method' => 'GET',
+                'header' => 'Accept: application/json',
+                'timeout' => 10
+            ],
+            'ssl' => [
+                'verify_peer' => false,
+                'verify_peer_name' => false
+            ]
+        ];
+        
+        $context = stream_context_create($options);
+        $response = @file_get_contents($url, false, $context);
+        
+        if ($response === false) {
+            error_log("GUS Search - Failed to fetch from MF API for NIP: $nip");
+            return null;
+        }
+        
+        $data = json_decode($response, true);
+        
+        if (!isset($data['result']['subject'])) {
+            error_log("GUS Search - No subject in response for NIP: $nip");
+            return null;
+        }
+        
+        $subject = $data['result']['subject'];
+        
+        // Parsuj adres - API zwraca jako string: "ULICA NR, KOD MIASTO"
+        $address = '';
+        $city = '';
+        $postalCode = '';
+        
+        if (isset($subject['workingAddress']) && !empty($subject['workingAddress'])) {
+            $fullAddress = $subject['workingAddress'];
+            
+            // Format: "ZAGAJNIKOWA 57, 51-523 WROCŁAW"
+            // Rozdziel po przecinku
+            $parts = explode(',', $fullAddress);
+            
+            if (count($parts) >= 2) {
+                // Część 1: ulica i numer
+                $address = trim($parts[0]);
+                
+                // Część 2: kod pocztowy i miasto
+                $cityPart = trim($parts[1]);
+                
+                // Wyciągnij kod pocztowy (format: XX-XXX)
+                if (preg_match('/(\d{2}-\d{3})\s+(.+)/', $cityPart, $matches)) {
+                    $postalCode = $matches[1];
+                    $city = trim($matches[2]);
+                } else {
+                    // Jeśli nie ma kodu, cała część to miasto
+                    $city = $cityPart;
+                }
+            } else {
+                // Jeśli nie ma przecinka, cały adres
+                $address = $fullAddress;
+            }
+        }
+        
+        return [
+            'name' => $subject['name'] ?? '',
+            'lastname' => $subject['name'] ?? '', // Dla kompatybilności z LMS
+            'nip' => $nip,
+            'ten' => $nip, // Dla kompatybilności z LMS
+            'regon' => $subject['regon'] ?? '',
+            'address' => $address,
+            'city' => $city,
+            'postal_code' => $postalCode,
+            'location_street_name' => $address, // Dla kompatybilności z LMS
+            'location_city_name' => $city, // Dla kompatybilności z LMS
+            'location_zip' => $postalCode, // Dla kompatybilności z LMS
+            'status' => $subject['statusVat'] ?? 'Nieznany',
+        ];
+        
+    } catch (Exception $e) {
+        error_log("GUS Search - Exception: " . $e->getMessage());
+        return null;
+    }
+}
+
+function handle_gus_search() {
+    global $DB, $auth, $SYSLOG, $LMS;
+    
+    try {
+        $searchType = $_GET['type'] ?? '';
+        $query = $_GET['query'] ?? '';
+        
+        // Logowanie dla debugowania
+        error_log("GUS Search - Type: $searchType, Query: $query");
+        
+        if (empty($searchType) || empty($query)) {
+            error_log("GUS Search - Missing parameters: type=$searchType, query=$query");
+            http_response_code(400);
+            echo json_encode(['error' => 'Type and query parameters are required']);
+            return;
+        }
+        
+        // Obecnie obsługujemy tylko NIP (ten)
+        if ($searchType !== 'ten') {
+            error_log("GUS Search - Unsupported search type: $searchType (only 'ten' is supported)");
+            http_response_code(400);
+            echo json_encode(['error' => 'Only NIP (ten) search is currently supported']);
+            return;
+        }
+        
+        // Usuń wszystkie znaki poza cyframi
+        $nip = preg_replace('/[^0-9]/', '', $query);
+        
+        // Walidacja NIP
+        if (strlen($nip) !== 10) {
+            error_log("GUS Search - Invalid NIP length: " . strlen($nip));
+            http_response_code(400);
+            echo json_encode(['error' => 'NIP must have 10 digits']);
+            return;
+        }
+        
+        // Pobierz dane z API Ministerstwa Finansów
+        error_log("GUS Search - Fetching data for NIP: $nip");
+        $companyData = getCompanyDataByNIP($nip);
+        
+        if ($companyData === null) {
+            error_log("GUS Search - No data found for NIP: $nip");
+            http_response_code(404);
+            echo json_encode(['warning' => 'No data found for the given NIP']);
+            return;
+        }
+        
+        // Zwróć dane w formacie zgodnym z oczekiwanym przez frontend
+        error_log("GUS Search - SUCCESS: Found company: " . ($companyData['name'] ?? 'Unknown'));
+        http_response_code(200);
+        echo json_encode([
+            'success' => true,
+            'data' => [$companyData], // Zwracamy jako tablicę dla kompatybilności
+            'count' => 1
+        ]);
+        
+    } catch (Exception $e) {
+        error_log("GUS Search - EXCEPTION: " . $e->getMessage() . " in " . $e->getFile() . ":" . $e->getLine());
+        http_response_code(500);
+        echo json_encode(['error' => 'Error searching GUS: ' . $e->getMessage()]);
+    }
+}
