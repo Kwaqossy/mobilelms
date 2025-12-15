@@ -73,6 +73,12 @@
   - **System logowania API** - jak używać logów, funkcja `api_log()`
   - Checklist debugowania
 
+- **[GIT.md](./GIT.md)** - Zarządzanie Kodem i Git
+  - Standardy commitów (Conventional Commits)
+  - Workflow i podstawowe komendy
+  - Jak dodawać pliki z częściowo ignorowanych katalogów
+  - Checklist przed commitem
+
 ### Dla Product Owner / Project Manager
 
 - **[TODO.md](./TODO.md)** - Lista zadań i roadmapa
@@ -98,6 +104,7 @@
 - **...zaprojektować formularz** → [FORMS_DESIGN.md](./FORMS_DESIGN.md)
 - **...zdeployować na produkcję** → [DEPLOYMENT.md](./DEPLOYMENT.md)
 - **...sprawdzić logi API** → [TROUBLESHOOTING.md](./TROUBLESHOOTING.md#system-logowania-api)
+- **...zrobić commit** → [GIT.md](./GIT.md) (standardy commitów)
 - **...zobaczyć co jest do zrobienia** → [TODO.md](./TODO.md)
 - **...sprawdzić standardy kodowania** → [CODING_STANDARDS.md](./CODING_STANDARDS.md)
 
