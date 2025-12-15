@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../services/api';
 import { Button, Input, CollapsibleSection, AddressForm, GusSearchInput } from '../ui';
 import type { AddressData } from '../ui';
-import { FaUser, FaBuilding, FaMapMarkerAlt, FaPhone, FaLock, FaInfoCircle, FaCheckCircle, FaArrowRight } from 'react-icons/fa';
+import { FaUser, FaBuilding, FaMapMarkerAlt, FaPhone, FaLock, FaInfoCircle, FaCheckCircle, FaArrowRight, FaClock } from 'react-icons/fa';
 
 interface ContactData {
   type: number;
@@ -15,15 +15,17 @@ interface ConsentData {
   [key: string]: number; // -1 = brak, 0 = brak zgody, 1 = zgoda
 }
 
+const DRAFT_STORAGE_KEY = 'client_add_draft';
+
 const ClientAddWizardNew: React.FC = () => {
   const navigate = useNavigate();
-  const [step, setStep] = useState(0); // Zaczynamy od kroku 0 - wybór typu klienta
+  const [step, setStep] = useState(0);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [gusDataLoaded, setGusDataLoaded] = useState(false); // Czy dane z GUS zostały załadowane
+  const [gusDataLoaded, setGusDataLoaded] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({}); // Błędy w czasie rzeczywistym
   
   const [formData, setFormData] = useState({
-    // Krok 0: Typ klienta (osoba/firma)
     type: 0, // 0 = osoba, 1 = firma
     name: '',
     lastname: '',
@@ -35,8 +37,7 @@ const ClientAddWizardNew: React.FC = () => {
     flags: [] as number[],
     group: [] as number[],
     
-    // Krok 2: Dokumenty tożsamości
-    // Dla osób:
+    // Dokumenty tożsamości
     ict: 0,
     icn: '',
     icexpires: null as number | null,
@@ -47,29 +48,98 @@ const ClientAddWizardNew: React.FC = () => {
     rbe: '',
     rbename: '',
     
-    // Krok 3-4: Adresy
+    // Adresy
     addresses: [] as AddressData[],
     sameAsBilling: false,
     
-    // Krok 5: Kontakty
+    // Kontakty
     contacts: [] as ContactData[],
     
-    // Krok 6: PIN i płatności
+    // PIN i płatności
     pin: '',
     paytime: -1,
     paytype: null as number | null,
     cutoffstop: null as number | null,
     cutoffstopindefinitely: false,
     
-    // Krok 7: Zgody
+    // Zgody
     consents: {} as ConsentData,
     
-    // Krok 8: Informacje dodatkowe
+    // Informacje dodatkowe
     info: '',
     message: '',
     notes: '',
     documentmemo: ''
   });
+
+  // Automatyczne zapisywanie draftu
+  useEffect(() => {
+    const draft = localStorage.getItem(DRAFT_STORAGE_KEY);
+    if (draft && step === 0) {
+      try {
+        const parsed = JSON.parse(draft);
+        if (confirm('Znaleziono niezapisany formularz. Czy chcesz go wznowić?')) {
+          setFormData(parsed.formData);
+          setStep(parsed.step || 1);
+          setGusDataLoaded(parsed.gusDataLoaded || false);
+        } else {
+          localStorage.removeItem(DRAFT_STORAGE_KEY);
+        }
+      } catch (e) {
+        console.error('Błąd wczytywania draftu:', e);
+        localStorage.removeItem(DRAFT_STORAGE_KEY);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (step > 0) {
+      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({
+        formData,
+        step,
+        gusDataLoaded
+      }));
+    }
+  }, [formData, step, gusDataLoaded]);
+
+  // Walidacja w czasie rzeczywistym
+  const validateField = (field: string, value: any): string | null => {
+    switch (field) {
+      case 'lastname':
+        if (!value?.trim()) return 'Nazwisko/Nazwa firmy jest wymagane';
+        return null;
+      case 'name':
+        if (formData.type === 0 && !value?.trim()) return 'Imię jest wymagane dla osoby prywatnej';
+        return null;
+      case 'ssn':
+        if (value && value.length > 0 && value.length !== 11) return 'PESEL powinien mieć 11 cyfr';
+        if (value && !/^\d{11}$/.test(value)) return 'PESEL powinien składać się tylko z cyfr';
+        return null;
+      case 'taxid':
+        if (value && value.length > 0 && value.length !== 10) return 'NIP powinien mieć 10 cyfr';
+        if (value && !/^\d{10}$/.test(value.replace(/-/g, ''))) return 'NIP powinien składać się tylko z cyfr';
+        return null;
+      case 'regon':
+        if (value && value.length > 0 && (value.length !== 9 && value.length !== 14)) {
+          return 'REGON powinien mieć 9 lub 14 cyfr';
+        }
+        return null;
+      case 'contact':
+        if (value) {
+          const contactType = formData.contacts.find(c => c.contact === value)?.type;
+          if (contactType === 8) { // Email
+            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            if (!emailRegex.test(value)) return 'Nieprawidłowy format email';
+          } else if (contactType === 1 || contactType === 4) { // Telefon
+            const phoneRegex = /^[\d\s\-\+\(\)]+$/;
+            if (!phoneRegex.test(value)) return 'Nieprawidłowy format telefonu';
+          }
+        }
+        return null;
+      default:
+        return null;
+    }
+  };
 
   // Walidacja kroku
   const validateStep = (stepNum: number): boolean => {
@@ -81,6 +151,17 @@ const ClientAddWizardNew: React.FC = () => {
       }
       if (formData.type === 0 && !formData.name.trim()) {
         newErrors.name = 'Imię jest wymagane dla osoby prywatnej';
+      }
+    }
+    
+    if (stepNum === 2) {
+      // Krok 2 jest opcjonalny - dokumenty i informacje dodatkowe
+      // Walidacja tylko jeśli użytkownik coś wprowadził
+      if (formData.ssn && formData.ssn.length !== 11) {
+        newErrors.ssn = 'PESEL powinien mieć 11 cyfr';
+      }
+      if (formData.taxid && formData.taxid.replace(/-/g, '').length !== 10) {
+        newErrors.taxid = 'NIP powinien mieć 10 cyfr';
       }
     }
     
@@ -99,8 +180,8 @@ const ClientAddWizardNew: React.FC = () => {
     }
     
     if (stepNum === 5) {
-      const hasPhone = formData.contacts.some(c => c.type === 4); // CONTACT_LANDLINE
-      const hasEmail = formData.contacts.some(c => c.type === 8); // CONTACT_EMAIL
+      const hasPhone = formData.contacts.some(c => (c.type === 1 || c.type === 4) && c.contact.trim().length > 0);
+      const hasEmail = formData.contacts.some(c => c.type === 8 && c.contact.trim().length > 0);
       
       if (!hasPhone && !hasEmail) {
         newErrors.contacts = 'Wymagany jest co najmniej telefon lub email';
@@ -113,17 +194,23 @@ const ClientAddWizardNew: React.FC = () => {
 
   const nextStep = () => {
     if (validateStep(step)) {
-      setStep(prev => Math.min(prev + 1, 9));
+      setStep(prev => Math.min(prev + 1, 6));
     }
   };
 
   const prevStep = () => {
-    setStep(prev => Math.max(prev - 1, 1));
+    setStep(prev => Math.max(prev - 1, 0));
     setErrors({});
   };
 
+  const skipStep = () => {
+    // Pomijanie opcjonalnych kroków
+    if (step === 2 || step === 4) {
+      setStep(prev => prev + 1);
+    }
+  };
 
-  // Obsługa GUS search - rozszerzona wersja z auto-wypełnieniem
+  // Obsługa GUS search
   const handleGusSuccess = (data: any) => {
     if (!data) return;
     
@@ -139,16 +226,11 @@ const ClientAddWizardNew: React.FC = () => {
         rbename: data.rbename || prev.rbename,
       };
       
-      // Auto-wypełnienie adresu jeśli dostępny
-      // Obsługa dwóch formatów:
-      // 1. Stary format: data.addresses (tablica) - z GUS REGON API
-      // 2. Nowy format: data.location_street_name, data.location_city_name, etc. - z API Ministerstwa Finansów
       if (data.addresses && data.addresses.length > 0) {
-        // Stary format - tablica adresów
         const gusAddress = data.addresses[0];
         updated.addresses = [{
-          location_address_type: 1, // BILLING_ADDRESS
-          location_country_id: 1, // Polska
+          location_address_type: 1,
+          location_country_id: 1,
           location_street_name: gusAddress.location_street_name || '',
           location_house: gusAddress.location_house || '',
           location_flat: gusAddress.location_flat || '',
@@ -160,10 +242,9 @@ const ClientAddWizardNew: React.FC = () => {
           location_latitude: gusAddress.location_latitude || null,
         }];
       } else if (data.location_street_name || data.location_city_name || data.location_zip || data.address || data.city || data.postal_code) {
-        // Nowy format - adres bezpośrednio w obiekcie (z API Ministerstwa Finansów)
         updated.addresses = [{
-          location_address_type: 1, // BILLING_ADDRESS
-          location_country_id: 1, // Polska
+          location_address_type: 1,
+          location_country_id: 1,
           location_street_name: data.location_street_name || data.address || '',
           location_house: data.location_house || '',
           location_flat: data.location_flat || '',
@@ -181,19 +262,17 @@ const ClientAddWizardNew: React.FC = () => {
     
     setGusDataLoaded(true);
     
-    // Auto-przejście do następnego kroku po załadowaniu danych
     setTimeout(() => {
       if (step === 1) {
         setStep(2);
       }
-    }, 500); // Krótkie opóźnienie dla lepszego UX
+    }, 500);
   };
 
   const handleGusError = (error: string) => {
     alert(`Błąd wyszukiwania GUS: ${error}`);
   };
 
-  // Dodawanie adresu
   const addAddress = (type: number) => {
     setFormData(prev => ({
       ...prev,
@@ -231,7 +310,6 @@ const ClientAddWizardNew: React.FC = () => {
     }));
   };
 
-  // Dodawanie kontaktu
   const addContact = (type: number) => {
     setFormData(prev => ({
       ...prev,
@@ -243,6 +321,19 @@ const ClientAddWizardNew: React.FC = () => {
     setFormData(prev => {
       const newContacts = [...prev.contacts];
       newContacts[index] = contact;
+      
+      // Walidacja w czasie rzeczywistym
+      const error = validateField('contact', contact.contact);
+      if (error) {
+        setFieldErrors(prev => ({ ...prev, [`contact_${index}`]: error }));
+      } else {
+        setFieldErrors(prev => {
+          const newErrors = { ...prev };
+          delete newErrors[`contact_${index}`];
+          return newErrors;
+        });
+      }
+      
       return { ...prev, contacts: newContacts };
     });
   };
@@ -252,9 +343,13 @@ const ClientAddWizardNew: React.FC = () => {
       ...prev,
       contacts: prev.contacts.filter((_, i) => i !== index)
     }));
+    setFieldErrors(prev => {
+      const newErrors = { ...prev };
+      delete newErrors[`contact_${index}`];
+      return newErrors;
+    });
   };
 
-  // Pobieranie lokalizacji GPS
   const handleGetLocation = (addressIndex: number) => {
     if (!navigator.geolocation) {
       alert('Geolokalizacja niedostępna');
@@ -288,7 +383,6 @@ const ClientAddWizardNew: React.FC = () => {
     });
   };
 
-  // Submit
   const handleSubmit = async () => {
     if (!validateStep(step)) {
       return;
@@ -296,10 +390,8 @@ const ClientAddWizardNew: React.FC = () => {
 
     setLoading(true);
     try {
-      // Przygotuj dane do wysłania
       const submitData = {
         ...formData,
-        // Upewnij się, że adres rozliczeniowy istnieje
         addresses: formData.addresses.length > 0 
           ? formData.addresses 
           : [{
@@ -312,11 +404,14 @@ const ClientAddWizardNew: React.FC = () => {
               location_city_name: '',
               location_state_name: ''
             }],
-        // Konwersja contacts na format API
         contacts: formData.contacts.filter(c => c.contact.trim().length > 0)
       };
 
       const res = await api.createClient(submitData);
+      
+      // Usuń draft po pomyślnym zapisaniu
+      localStorage.removeItem(DRAFT_STORAGE_KEY);
+      
       alert('Klient dodany pomyślnie!');
       navigate(`/clients/${res.id}`);
     } catch (err: any) {
@@ -333,33 +428,33 @@ const ClientAddWizardNew: React.FC = () => {
     }
   };
 
-  // Progress bar - dynamiczny w zależności od typu klienta
-  const totalSteps = formData.type === 1 ? 9 : 9; // Można dostosować
+  // Zoptymalizowana struktura kroków: 6 kroków zamiast 9
+  // Krok 0: Wybór typu
+  // Krok 1: Dane podstawowe / GUS (dla firm)
+  // Krok 2: Dokumenty + Informacje dodatkowe (opcjonalne)
+  // Krok 3: Adres rozliczeniowy (wymagany)
+  // Krok 4: Adres korespondencyjny (opcjonalny)
+  // Krok 5: Kontakty (wymagany)
+  // Krok 6: PIN, płatności, zgody, informacje dodatkowe + Podsumowanie
+
+  const totalSteps = 6;
   const progress = step > 0 ? ((step / totalSteps) * 100) : 0;
   
-  const stepTitles = formData.type === 1 ? [
+  const stepTitles = [
     'Wybór typu',
-    'Wyszukiwanie w GUS',
-    'Dane firmy',
+    formData.type === 1 ? 'Wyszukiwanie w GUS' : 'Dane podstawowe',
+    'Dokumenty i informacje dodatkowe',
     'Adres rozliczeniowy',
     'Adres korespondencyjny',
     'Kontakty',
-    'PIN i płatności',
-    'Zgody',
-    'Informacje dodatkowe',
-    'Podsumowanie'
-  ] : [
-    'Wybór typu',
-    'Dane podstawowe',
-    'Dokumenty tożsamości',
-    'Adres rozliczeniowy',
-    'Adres korespondencyjny',
-    'Kontakty',
-    'PIN i płatności',
-    'Zgody',
-    'Informacje dodatkowe',
-    'Podsumowanie'
+    'PIN, płatności i podsumowanie'
   ];
+
+  const isOptionalStep = (stepNum: number): boolean => {
+    return stepNum === 2 || stepNum === 4; // Krok 2 (dokumenty) i 4 (adres korespondencyjny) są opcjonalne
+  };
+
+  const estimatedTime = Math.ceil((totalSteps - step) * 0.5); // ~30 sekund na krok
 
   return (
     <div style={{ 
@@ -380,7 +475,7 @@ const ClientAddWizardNew: React.FC = () => {
 
           {/* Progress bar */}
           <div style={{
-            marginBottom: 'var(--spacing-4)',
+            marginBottom: 'var(--spacing-2)',
             backgroundColor: 'var(--color-bg-secondary)',
             borderRadius: 'var(--radius-full)',
             height: '8px',
@@ -398,9 +493,27 @@ const ClientAddWizardNew: React.FC = () => {
             fontSize: 'var(--font-size-sm)',
             color: 'var(--color-text-secondary)',
             marginBottom: 'var(--spacing-4)',
-            textAlign: 'center'
+            textAlign: 'center',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 'var(--spacing-2)'
           }}>
-            Krok {step} z {totalSteps}: {stepTitles[step] || stepTitles[step - 1]}
+            <span>
+              Krok {step} z {totalSteps}: {stepTitles[step] || stepTitles[step - 1]}
+              {isOptionalStep(step) && <span style={{ color: 'var(--color-text-tertiary)', marginLeft: 'var(--spacing-1)' }}>(opcjonalne)</span>}
+            </span>
+            {step < totalSteps && (
+              <span style={{ 
+                display: 'flex', 
+                alignItems: 'center', 
+                gap: 'var(--spacing-1)',
+                color: 'var(--color-text-tertiary)',
+                fontSize: 'var(--font-size-xs)'
+              }}>
+                <FaClock /> ~{estimatedTime} min
+              </span>
+            )}
           </div>
         </>
       )}
@@ -429,6 +542,17 @@ const ClientAddWizardNew: React.FC = () => {
               color: 'var(--color-text-secondary)'
             }}>
               Wybierz typ klienta, który chcesz dodać
+            </p>
+            <p style={{
+              fontSize: 'var(--font-size-sm)',
+              color: 'var(--color-text-tertiary)',
+              marginTop: 'var(--spacing-2)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 'var(--spacing-1)'
+            }}>
+              <FaClock /> Szacowany czas: ~3 minuty
             </p>
           </div>
 
@@ -495,7 +619,7 @@ const ClientAddWizardNew: React.FC = () => {
               type="button"
               onClick={() => {
                 setFormData(prev => ({ ...prev, type: 1 }));
-                setStep(1); // Dla firm przejdź do wyszukiwania NIP
+                setStep(1);
               }}
               style={{
                 padding: 'var(--spacing-6)',
@@ -546,7 +670,10 @@ const ClientAddWizardNew: React.FC = () => {
 
           <Button
             variant="ghost"
-            onClick={() => navigate('/clients')}
+            onClick={() => {
+              localStorage.removeItem(DRAFT_STORAGE_KEY);
+              navigate('/clients');
+            }}
             style={{ marginTop: 'var(--spacing-4)' }}
           >
             Anuluj
@@ -558,7 +685,7 @@ const ClientAddWizardNew: React.FC = () => {
       {step === 1 && (
         <div>
           {formData.type === 1 ? (
-            // FIRMA - zaczynamy od wyszukiwania NIP
+            // FIRMA - wyszukiwanie NIP
             <div>
               <div style={{
                 textAlign: 'center',
@@ -592,7 +719,19 @@ const ClientAddWizardNew: React.FC = () => {
               <GusSearchInput
                 type="ten"
                 value={formData.taxid}
-                onChange={(value) => setFormData(prev => ({ ...prev, taxid: value }))}
+                onChange={(value) => {
+                  setFormData(prev => ({ ...prev, taxid: value }));
+                  const error = validateField('taxid', value);
+                  if (error) {
+                    setFieldErrors(prev => ({ ...prev, taxid: error }));
+                  } else {
+                    setFieldErrors(prev => {
+                      const newErrors = { ...prev };
+                      delete newErrors.taxid;
+                      return newErrors;
+                    });
+                  }
+                }}
                 onSuccess={handleGusSuccess}
                 onError={handleGusError}
                 label="Numer NIP"
@@ -600,8 +739,12 @@ const ClientAddWizardNew: React.FC = () => {
                 required
                 autoSearch={true}
               />
+              {fieldErrors.taxid && (
+                <div style={{ color: 'var(--color-error)', fontSize: 'var(--font-size-sm)', marginTop: 'var(--spacing-1)' }}>
+                  {fieldErrors.taxid}
+                </div>
+              )}
 
-              {/* Jeśli dane z GUS zostały załadowane, pokaż podsumowanie */}
               {gusDataLoaded && formData.lastname && (
                 <div style={{
                   marginTop: 'var(--spacing-4)',
@@ -657,7 +800,6 @@ const ClientAddWizardNew: React.FC = () => {
                 </div>
               )}
 
-              {/* Opcja ręcznego wprowadzenia jeśli nie znaleziono */}
               {!gusDataLoaded && (
                 <div style={{
                   marginTop: 'var(--spacing-4)',
@@ -666,7 +808,7 @@ const ClientAddWizardNew: React.FC = () => {
                   <Button
                     variant="ghost"
                     onClick={() => {
-                      setStep(2); // Przejdź do ręcznego wprowadzenia danych
+                      setStep(2);
                     }}
                     style={{
                       fontSize: 'var(--font-size-sm)',
@@ -685,7 +827,7 @@ const ClientAddWizardNew: React.FC = () => {
               </div>
             </div>
           ) : (
-            // OSOBA PRYWATNA - standardowy formularz
+            // OSOBA PRYWATNA - podstawowe dane
             <div>
               <div style={{ marginBottom: 'var(--spacing-4)' }}>
                 <label style={{
@@ -699,11 +841,41 @@ const ClientAddWizardNew: React.FC = () => {
                 <Input
                   type="text"
                   value={formData.name}
-                  onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setFormData(prev => ({ ...prev, name: value }));
+                    const error = validateField('name', value);
+                    if (error) {
+                      setFieldErrors(prev => ({ ...prev, name: error }));
+                    } else {
+                      setFieldErrors(prev => {
+                        const newErrors = { ...prev };
+                        delete newErrors.name;
+                        return newErrors;
+                      });
+                    }
+                  }}
+                  onBlur={(e) => {
+                    const error = validateField('name', e.target.value);
+                    if (error) {
+                      setFieldErrors(prev => ({ ...prev, name: error }));
+                    }
+                  }}
                   placeholder="Jan"
                   required
+                  inputMode="text"
+                  autoComplete="given-name"
                 />
-                {errors.name && <div style={{ color: 'var(--color-error)', fontSize: 'var(--font-size-sm)', marginTop: 'var(--spacing-1)' }}>{errors.name}</div>}
+                {fieldErrors.name && (
+                  <div style={{ color: 'var(--color-error)', fontSize: 'var(--font-size-sm)', marginTop: 'var(--spacing-1)' }}>
+                    {fieldErrors.name}
+                  </div>
+                )}
+                {errors.name && (
+                  <div style={{ color: 'var(--color-error)', fontSize: 'var(--font-size-sm)', marginTop: 'var(--spacing-1)' }}>
+                    {errors.name}
+                  </div>
+                )}
               </div>
 
               <div style={{ marginBottom: 'var(--spacing-4)' }}>
@@ -718,11 +890,41 @@ const ClientAddWizardNew: React.FC = () => {
                 <Input
                   type="text"
                   value={formData.lastname}
-                  onChange={(e) => setFormData(prev => ({ ...prev, lastname: e.target.value }))}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setFormData(prev => ({ ...prev, lastname: value }));
+                    const error = validateField('lastname', value);
+                    if (error) {
+                      setFieldErrors(prev => ({ ...prev, lastname: error }));
+                    } else {
+                      setFieldErrors(prev => {
+                        const newErrors = { ...prev };
+                        delete newErrors.lastname;
+                        return newErrors;
+                      });
+                    }
+                  }}
+                  onBlur={(e) => {
+                    const error = validateField('lastname', e.target.value);
+                    if (error) {
+                      setFieldErrors(prev => ({ ...prev, lastname: error }));
+                    }
+                  }}
                   placeholder="Kowalski"
                   required
+                  inputMode="text"
+                  autoComplete="family-name"
                 />
-                {errors.lastname && <div style={{ color: 'var(--color-error)', fontSize: 'var(--font-size-sm)', marginTop: 'var(--spacing-1)' }}>{errors.lastname}</div>}
+                {fieldErrors.lastname && (
+                  <div style={{ color: 'var(--color-error)', fontSize: 'var(--font-size-sm)', marginTop: 'var(--spacing-1)' }}>
+                    {fieldErrors.lastname}
+                  </div>
+                )}
+                {errors.lastname && (
+                  <div style={{ color: 'var(--color-error)', fontSize: 'var(--font-size-sm)', marginTop: 'var(--spacing-1)' }}>
+                    {errors.lastname}
+                  </div>
+                )}
               </div>
 
               <CollapsibleSection title="Więcej opcji" icon={<FaInfoCircle />}>
@@ -773,11 +975,11 @@ const ClientAddWizardNew: React.FC = () => {
         </div>
       )}
 
-      {/* Krok 2: Dokumenty tożsamości / Dla firm - podstawowe dane po GUS */}
+      {/* Krok 2: Dokumenty tożsamości + Informacje dodatkowe (OPCJONALNE) */}
       {step === 2 && (
         <div>
           {formData.type === 0 ? (
-            // Osoba prywatna
+            // Osoba prywatna - dokumenty
             <div style={{ display: 'grid', gap: 'var(--spacing-4)' }}>
               <div>
                 <label style={{
@@ -791,9 +993,35 @@ const ClientAddWizardNew: React.FC = () => {
                 <Input
                   type="text"
                   value={formData.ssn}
-                  onChange={(e) => setFormData(prev => ({ ...prev, ssn: e.target.value }))}
+                  onChange={(e) => {
+                    const value = e.target.value.replace(/\D/g, '');
+                    setFormData(prev => ({ ...prev, ssn: value }));
+                    const error = validateField('ssn', value);
+                    if (error) {
+                      setFieldErrors(prev => ({ ...prev, ssn: error }));
+                    } else {
+                      setFieldErrors(prev => {
+                        const newErrors = { ...prev };
+                        delete newErrors.ssn;
+                        return newErrors;
+                      });
+                    }
+                  }}
+                  onBlur={(e) => {
+                    const error = validateField('ssn', e.target.value);
+                    if (error) {
+                      setFieldErrors(prev => ({ ...prev, ssn: error }));
+                    }
+                  }}
                   placeholder="12345678901"
+                  inputMode="numeric"
+                  maxLength={11}
                 />
+                {fieldErrors.ssn && (
+                  <div style={{ color: 'var(--color-error)', fontSize: 'var(--font-size-sm)', marginTop: 'var(--spacing-1)' }}>
+                    {fieldErrors.ssn}
+                  </div>
+                )}
               </div>
               <div>
                 <label style={{
@@ -860,10 +1088,9 @@ const ClientAddWizardNew: React.FC = () => {
               )}
             </div>
           ) : (
-            // Firma - jeśli dane z GUS już załadowane, pokaż tylko do edycji
+            // Firma - dane firmy (jeśli nie z GUS) lub edycja
             <div style={{ display: 'grid', gap: 'var(--spacing-4)' }}>
               {gusDataLoaded ? (
-                // Dane z GUS załadowane - pokaż podsumowanie z możliwością edycji
                 <div style={{
                   padding: 'var(--spacing-4)',
                   backgroundColor: 'var(--color-bg-secondary)',
@@ -959,7 +1186,6 @@ const ClientAddWizardNew: React.FC = () => {
                   </div>
                 </div>
               ) : (
-                // Ręczne wprowadzanie danych (jeśli nie znaleziono w GUS)
                 <div style={{ display: 'grid', gap: 'var(--spacing-4)' }}>
                   <div>
                     <label style={{
@@ -982,23 +1208,57 @@ const ClientAddWizardNew: React.FC = () => {
                   <GusSearchInput
                     type="ten"
                     value={formData.taxid}
-                    onChange={(value) => setFormData(prev => ({ ...prev, taxid: value }))}
+                    onChange={(value) => {
+                      setFormData(prev => ({ ...prev, taxid: value }));
+                      const error = validateField('taxid', value);
+                      if (error) {
+                        setFieldErrors(prev => ({ ...prev, taxid: error }));
+                      } else {
+                        setFieldErrors(prev => {
+                          const newErrors = { ...prev };
+                          delete newErrors.taxid;
+                          return newErrors;
+                        });
+                      }
+                    }}
                     onSuccess={handleGusSuccess}
                     onError={handleGusError}
                     label="NIP"
                     placeholder="1234567890"
                     autoSearch={true}
                   />
+                  {fieldErrors.taxid && (
+                    <div style={{ color: 'var(--color-error)', fontSize: 'var(--font-size-sm)', marginTop: 'var(--spacing-1)' }}>
+                      {fieldErrors.taxid}
+                    </div>
+                  )}
                   
                   <GusSearchInput
                     type="regon"
                     value={formData.regon}
-                    onChange={(value) => setFormData(prev => ({ ...prev, regon: value }))}
+                    onChange={(value) => {
+                      setFormData(prev => ({ ...prev, regon: value }));
+                      const error = validateField('regon', value);
+                      if (error) {
+                        setFieldErrors(prev => ({ ...prev, regon: error }));
+                      } else {
+                        setFieldErrors(prev => {
+                          const newErrors = { ...prev };
+                          delete newErrors.regon;
+                          return newErrors;
+                        });
+                      }
+                    }}
                     onSuccess={handleGusSuccess}
                     onError={handleGusError}
                     label="REGON"
                     placeholder="123456789"
                   />
+                  {fieldErrors.regon && (
+                    <div style={{ color: 'var(--color-error)', fontSize: 'var(--font-size-sm)', marginTop: 'var(--spacing-1)' }}>
+                      {fieldErrors.regon}
+                    </div>
+                  )}
                   
                   <div>
                     <label style={{
@@ -1021,9 +1281,64 @@ const ClientAddWizardNew: React.FC = () => {
             </div>
           )}
 
+          {/* Informacje dodatkowe w tym samym kroku */}
+          <CollapsibleSection title="Informacje dodatkowe" icon={<FaInfoCircle />} defaultOpen={false}>
+            <div style={{ display: 'grid', gap: 'var(--spacing-3)' }}>
+              <div>
+                <label style={{
+                  display: 'block',
+                  marginBottom: 'var(--spacing-1)',
+                  fontSize: 'var(--font-size-sm)',
+                  fontWeight: 'var(--font-weight-medium)'
+                }}>
+                  Informacje
+                </label>
+                <textarea
+                  value={formData.info}
+                  onChange={(e) => setFormData(prev => ({ ...prev, info: e.target.value }))}
+                  rows={3}
+                  style={{
+                    width: '100%',
+                    padding: 'var(--spacing-2)',
+                    borderRadius: 'var(--radius-md)',
+                    border: '1px solid var(--color-border)',
+                    fontSize: 'var(--font-size-base)',
+                    fontFamily: 'inherit'
+                  }}
+                />
+              </div>
+              <div>
+                <label style={{
+                  display: 'block',
+                  marginBottom: 'var(--spacing-1)',
+                  fontSize: 'var(--font-size-sm)',
+                  fontWeight: 'var(--font-weight-medium)'
+                }}>
+                  Uwagi
+                </label>
+                <textarea
+                  value={formData.message}
+                  onChange={(e) => setFormData(prev => ({ ...prev, message: e.target.value }))}
+                  rows={3}
+                  style={{
+                    width: '100%',
+                    padding: 'var(--spacing-2)',
+                    borderRadius: 'var(--radius-md)',
+                    border: '1px solid var(--color-border)',
+                    fontSize: 'var(--font-size-base)',
+                    fontFamily: 'inherit'
+                  }}
+                />
+              </div>
+            </div>
+          </CollapsibleSection>
+
           <div style={{ display: 'flex', gap: 'var(--spacing-3)', marginTop: 'var(--spacing-4)' }}>
             <Button variant="secondary" onClick={prevStep} block>
               Wstecz
+            </Button>
+            <Button variant="ghost" onClick={skipStep} block>
+              Pomiń (opcjonalne)
             </Button>
             <Button variant="primary" onClick={nextStep} block>
               Dalej
@@ -1078,7 +1393,7 @@ const ClientAddWizardNew: React.FC = () => {
         </div>
       )}
 
-      {/* Krok 4: Adres korespondencyjny */}
+      {/* Krok 4: Adres korespondencyjny (OPCJONALNY) */}
       {step === 4 && (
         <div>
           <div style={{ marginBottom: 'var(--spacing-4)' }}>
@@ -1145,6 +1460,9 @@ const ClientAddWizardNew: React.FC = () => {
             <Button variant="secondary" onClick={prevStep} block>
               Wstecz
             </Button>
+            <Button variant="ghost" onClick={skipStep} block>
+              Pomiń (opcjonalne)
+            </Button>
             <Button variant="primary" onClick={nextStep} block>
               Dalej
             </Button>
@@ -1159,11 +1477,19 @@ const ClientAddWizardNew: React.FC = () => {
             <div style={{ marginBottom: 'var(--spacing-4)' }}>
               <Button
                 variant="secondary"
+                onClick={() => addContact(1)} // CONTACT_MOBILE
+                style={{ marginBottom: 'var(--spacing-2)', width: '100%' }}
+              >
+                <span style={{ marginRight: 'var(--spacing-2)' }}><FaPhone /></span>
+                Dodaj telefon komórkowy
+              </Button>
+              <Button
+                variant="secondary"
                 onClick={() => addContact(4)} // CONTACT_LANDLINE
                 style={{ marginBottom: 'var(--spacing-2)', width: '100%' }}
               >
                 <span style={{ marginRight: 'var(--spacing-2)' }}><FaPhone /></span>
-                Dodaj telefon
+                Dodaj telefon stacjonarny
               </Button>
               <Button
                 variant="secondary"
@@ -1210,9 +1536,28 @@ const ClientAddWizardNew: React.FC = () => {
                   type={contact.type === 8 ? 'email' : 'tel'}
                   value={contact.contact}
                   onChange={(e) => updateContact(index, { ...contact, contact: e.target.value })}
+                  onBlur={(e) => {
+                    const error = validateField('contact', e.target.value);
+                    if (error) {
+                      setFieldErrors(prev => ({ ...prev, [`contact_${index}`]: error }));
+                    } else {
+                      setFieldErrors(prev => {
+                        const newErrors = { ...prev };
+                        delete newErrors[`contact_${index}`];
+                        return newErrors;
+                      });
+                    }
+                  }}
                   placeholder={typeInfo.placeholder}
                   style={{ marginBottom: 'var(--spacing-2)' }}
+                  inputMode={contact.type === 8 ? 'email' : 'tel'}
+                  autoComplete={contact.type === 8 ? 'email' : 'tel'}
                 />
+                {fieldErrors[`contact_${index}`] && (
+                  <div style={{ color: 'var(--color-error)', fontSize: 'var(--font-size-sm)', marginBottom: 'var(--spacing-2)' }}>
+                    {fieldErrors[`contact_${index}`]}
+                  </div>
+                )}
                 <Input
                   type="text"
                   value={contact.name}
@@ -1240,60 +1585,99 @@ const ClientAddWizardNew: React.FC = () => {
         </div>
       )}
 
-      {/* Krok 6: PIN i płatności */}
+      {/* Krok 6: PIN, płatności, zgody + Podsumowanie */}
       {step === 6 && (
-        <div style={{ display: 'grid', gap: 'var(--spacing-4)' }}>
-          <div>
-            <label style={{
-              display: 'block',
-              marginBottom: 'var(--spacing-1)',
-              fontSize: 'var(--font-size-sm)',
-              fontWeight: 'var(--font-weight-medium)'
-            }}>
-              PIN (auto-generowany jeśli puste)
-            </label>
-            <Input
-              type="text"
-              value={formData.pin}
-              onChange={(e) => setFormData(prev => ({ ...prev, pin: e.target.value }))}
-              placeholder="Zostanie wygenerowany automatycznie"
-            />
-          </div>
+        <div>
+          <div style={{ display: 'grid', gap: 'var(--spacing-4)', marginBottom: 'var(--spacing-6)' }}>
+            <div>
+              <label style={{
+                display: 'block',
+                marginBottom: 'var(--spacing-1)',
+                fontSize: 'var(--font-size-sm)',
+                fontWeight: 'var(--font-weight-medium)'
+              }}>
+                PIN (auto-generowany jeśli puste)
+              </label>
+              <Input
+                type="text"
+                value={formData.pin}
+                onChange={(e) => setFormData(prev => ({ ...prev, pin: e.target.value }))}
+                placeholder="Zostanie wygenerowany automatycznie"
+                inputMode="numeric"
+              />
+            </div>
 
-          <div>
-            <label style={{
-              display: 'block',
-              marginBottom: 'var(--spacing-1)',
-              fontSize: 'var(--font-size-sm)',
-              fontWeight: 'var(--font-weight-medium)'
-            }}>
-              Termin płatności
-            </label>
-            <select
-              value={formData.paytime}
-              onChange={(e) => setFormData(prev => ({ ...prev, paytime: Number(e.target.value) }))}
-              style={{
-                width: '100%',
-                padding: 'var(--spacing-2)',
-                borderRadius: 'var(--radius-md)',
-                border: '1px solid var(--color-border)',
-                fontSize: 'var(--font-size-base)'
-              }}
-            >
-              <option value={-1}>Domyślny</option>
-              <option value={0}>Natychmiast</option>
-              <option value={7}>7 dni</option>
-              <option value={10}>10 dni</option>
-              <option value={14}>14 dni</option>
-              <option value={21}>21 dni</option>
-              <option value={30}>30 dni</option>
-              <option value={60}>60 dni</option>
-              <option value={90}>90 dni</option>
-            </select>
-          </div>
+            <div>
+              <label style={{
+                display: 'block',
+                marginBottom: 'var(--spacing-1)',
+                fontSize: 'var(--font-size-sm)',
+                fontWeight: 'var(--font-weight-medium)'
+              }}>
+                Termin płatności
+              </label>
+              <select
+                value={formData.paytime}
+                onChange={(e) => setFormData(prev => ({ ...prev, paytime: Number(e.target.value) }))}
+                style={{
+                  width: '100%',
+                  padding: 'var(--spacing-2)',
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px solid var(--color-border)',
+                  fontSize: 'var(--font-size-base)'
+                }}
+              >
+                <option value={-1}>Domyślny</option>
+                <option value={0}>Natychmiast</option>
+                <option value={7}>7 dni</option>
+                <option value={10}>10 dni</option>
+                <option value={14}>14 dni</option>
+                <option value={21}>21 dni</option>
+                <option value={30}>30 dni</option>
+                <option value={60}>60 dni</option>
+                <option value={90}>90 dni</option>
+              </select>
+            </div>
 
-          <CollapsibleSection title="Zawieszenie odcięcia" icon={<FaLock />}>
-            <div style={{ display: 'grid', gap: 'var(--spacing-3)' }}>
+            <CollapsibleSection title="Zawieszenie odcięcia" icon={<FaLock />} defaultOpen={false}>
+              <div style={{ display: 'grid', gap: 'var(--spacing-3)' }}>
+                <div>
+                  <label style={{
+                    display: 'block',
+                    marginBottom: 'var(--spacing-1)',
+                    fontSize: 'var(--font-size-sm)',
+                    fontWeight: 'var(--font-weight-medium)'
+                  }}>
+                    Data zawieszenia
+                  </label>
+                  <Input
+                    type="date"
+                    value={formData.cutoffstop ? new Date(formData.cutoffstop * 1000).toISOString().split('T')[0] : ''}
+                    onChange={(e) => setFormData(prev => ({ 
+                      ...prev, 
+                      cutoffstop: e.target.value ? Math.floor(new Date(e.target.value).getTime() / 1000) : null 
+                    }))}
+                  />
+                </div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-2)', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={formData.cutoffstopindefinitely}
+                    onChange={(e) => setFormData(prev => ({ ...prev, cutoffstopindefinitely: e.target.checked }))}
+                    style={{ width: '20px', height: '20px' }}
+                  />
+                  <span>Bezterminowo</span>
+                </label>
+              </div>
+            </CollapsibleSection>
+
+            <CollapsibleSection title="Zgody" icon={<FaInfoCircle />} defaultOpen={false}>
+              <div style={{ color: 'var(--color-text-secondary)', fontSize: 'var(--font-size-sm)' }}>
+                Zgody można skonfigurować później w szczegółach klienta.
+              </div>
+            </CollapsibleSection>
+
+            <CollapsibleSection title="Notatki" icon={<FaInfoCircle />} defaultOpen={false}>
               <div>
                 <label style={{
                   display: 'block',
@@ -1301,188 +1685,121 @@ const ClientAddWizardNew: React.FC = () => {
                   fontSize: 'var(--font-size-sm)',
                   fontWeight: 'var(--font-weight-medium)'
                 }}>
-                  Data zawieszenia
+                  Notatki
                 </label>
-                <Input
-                  type="date"
-                  value={formData.cutoffstop ? new Date(formData.cutoffstop * 1000).toISOString().split('T')[0] : ''}
-                  onChange={(e) => setFormData(prev => ({ 
-                    ...prev, 
-                    cutoffstop: e.target.value ? Math.floor(new Date(e.target.value).getTime() / 1000) : null 
-                  }))}
+                <textarea
+                  value={formData.notes}
+                  onChange={(e) => setFormData(prev => ({ ...prev, notes: e.target.value }))}
+                  rows={4}
+                  style={{
+                    width: '100%',
+                    padding: 'var(--spacing-2)',
+                    borderRadius: 'var(--radius-md)',
+                    border: '1px solid var(--color-border)',
+                    fontSize: 'var(--font-size-base)',
+                    fontFamily: 'inherit'
+                  }}
                 />
               </div>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-2)', cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={formData.cutoffstopindefinitely}
-                  onChange={(e) => setFormData(prev => ({ ...prev, cutoffstopindefinitely: e.target.checked }))}
-                  style={{ width: '20px', height: '20px' }}
-                />
-                <span>Bezterminowo</span>
-              </label>
-            </div>
-          </CollapsibleSection>
-
-          <div style={{ display: 'flex', gap: 'var(--spacing-3)', marginTop: 'var(--spacing-4)' }}>
-            <Button variant="secondary" onClick={prevStep} block>
-              Wstecz
-            </Button>
-            <Button variant="primary" onClick={nextStep} block>
-              Dalej
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* Krok 7: Zgody */}
-      {step === 7 && (
-        <div>
-          <div style={{ marginBottom: 'var(--spacing-4)', color: 'var(--color-text-secondary)', fontSize: 'var(--font-size-sm)' }}>
-            Zgody można skonfigurować później w szczegółach klienta.
+            </CollapsibleSection>
           </div>
 
-          <div style={{ display: 'flex', gap: 'var(--spacing-3)', marginTop: 'var(--spacing-4)' }}>
-            <Button variant="secondary" onClick={prevStep} block>
-              Wstecz
-            </Button>
-            <Button variant="primary" onClick={nextStep} block>
-              Dalej
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* Krok 8: Informacje dodatkowe */}
-      {step === 8 && (
-        <div style={{ display: 'grid', gap: 'var(--spacing-4)' }}>
-          <CollapsibleSection title="Informacje dodatkowe" icon={<FaInfoCircle />}>
-            <div>
-              <label style={{
-                display: 'block',
-                marginBottom: 'var(--spacing-1)',
-                fontSize: 'var(--font-size-sm)',
-                fontWeight: 'var(--font-weight-medium)'
-              }}>
-                Informacje
-              </label>
-              <textarea
-                value={formData.info}
-                onChange={(e) => setFormData(prev => ({ ...prev, info: e.target.value }))}
-                rows={4}
-                style={{
-                  width: '100%',
-                  padding: 'var(--spacing-2)',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--color-border)',
-                  fontSize: 'var(--font-size-base)',
-                  fontFamily: 'inherit'
-                }}
-              />
-            </div>
-          </CollapsibleSection>
-
-          <CollapsibleSection title="Uwagi" icon={<FaInfoCircle />}>
-            <div>
-              <label style={{
-                display: 'block',
-                marginBottom: 'var(--spacing-1)',
-                fontSize: 'var(--font-size-sm)',
-                fontWeight: 'var(--font-weight-medium)'
-              }}>
-                Uwagi
-              </label>
-              <textarea
-                value={formData.message}
-                onChange={(e) => setFormData(prev => ({ ...prev, message: e.target.value }))}
-                rows={4}
-                style={{
-                  width: '100%',
-                  padding: 'var(--spacing-2)',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--color-border)',
-                  fontSize: 'var(--font-size-base)',
-                  fontFamily: 'inherit'
-                }}
-              />
-            </div>
-          </CollapsibleSection>
-
-          <CollapsibleSection title="Notatki" icon={<FaInfoCircle />}>
-            <div>
-              <label style={{
-                display: 'block',
-                marginBottom: 'var(--spacing-1)',
-                fontSize: 'var(--font-size-sm)',
-                fontWeight: 'var(--font-weight-medium)'
-              }}>
-                Notatki
-              </label>
-              <textarea
-                value={formData.notes}
-                onChange={(e) => setFormData(prev => ({ ...prev, notes: e.target.value }))}
-                rows={4}
-                style={{
-                  width: '100%',
-                  padding: 'var(--spacing-2)',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--color-border)',
-                  fontSize: 'var(--font-size-base)',
-                  fontFamily: 'inherit'
-                }}
-              />
-            </div>
-          </CollapsibleSection>
-
-          <div style={{ display: 'flex', gap: 'var(--spacing-3)', marginTop: 'var(--spacing-4)' }}>
-            <Button variant="secondary" onClick={prevStep} block>
-              Wstecz
-            </Button>
-            <Button variant="primary" onClick={nextStep} block>
-              Dalej
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* Krok 9: Podsumowanie */}
-      {step === 9 && (
-        <div>
+          {/* Podsumowanie */}
           <div style={{ 
             marginBottom: 'var(--spacing-4)',
             padding: 'var(--spacing-4)',
             backgroundColor: 'var(--color-bg-secondary)',
-            borderRadius: 'var(--radius-md)'
+            borderRadius: 'var(--radius-md)',
+            border: '1px solid var(--color-border)'
           }}>
-            <h3 style={{ marginBottom: 'var(--spacing-3)', fontSize: 'var(--font-size-lg)' }}>
+            <h3 style={{ 
+              marginBottom: 'var(--spacing-3)', 
+              fontSize: 'var(--font-size-lg)',
+              fontWeight: 'var(--font-weight-semibold)'
+            }}>
               Podsumowanie
             </h3>
             
             <div style={{ display: 'grid', gap: 'var(--spacing-3)' }}>
-              <div>
-                <strong>Typ:</strong> {formData.type === 0 ? 'Osoba prywatna' : 'Firma'}
-              </div>
-              <div>
-                <strong>Nazwa:</strong> {formData.name} {formData.lastname}
-              </div>
-              {formData.type === 1 && formData.taxid && (
-                <div>
-                  <strong>NIP:</strong> {formData.taxid}
+              <div style={{ 
+                padding: 'var(--spacing-2)',
+                backgroundColor: 'var(--color-bg-primary)',
+                borderRadius: 'var(--radius-sm)',
+                cursor: 'pointer'
+              }}
+              onClick={() => setStep(1)}
+              >
+                <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-tertiary)', marginBottom: 'var(--spacing-1)' }}>
+                  Typ i dane podstawowe
                 </div>
-              )}
-              {formData.type === 0 && formData.ssn && (
                 <div>
-                  <strong>PESEL:</strong> {formData.ssn}
+                  <strong>Typ:</strong> {formData.type === 0 ? 'Osoba prywatna' : 'Firma'}
                 </div>
-              )}
+                <div>
+                  <strong>Nazwa:</strong> {formData.name || ''} {formData.lastname}
+                </div>
+                {formData.type === 1 && formData.taxid && (
+                  <div><strong>NIP:</strong> {formData.taxid}</div>
+                )}
+                {formData.type === 0 && formData.ssn && (
+                  <div><strong>PESEL:</strong> {formData.ssn}</div>
+                )}
+              </div>
+
               {formData.addresses.length > 0 && (
-                <div>
-                  <strong>Adresy:</strong> {formData.addresses.length}
+                <div style={{ 
+                  padding: 'var(--spacing-2)',
+                  backgroundColor: 'var(--color-bg-primary)',
+                  borderRadius: 'var(--radius-sm)',
+                  cursor: 'pointer'
+                }}
+                onClick={() => {
+                  const billingIndex = formData.addresses.findIndex(a => a.location_address_type === 1);
+                  if (billingIndex >= 0) setStep(3);
+                  else setStep(4);
+                }}
+                >
+                  <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-tertiary)', marginBottom: 'var(--spacing-1)' }}>
+                    Adresy
+                  </div>
+                  {formData.addresses.map((addr, idx) => (
+                    <div key={idx} style={{ marginBottom: 'var(--spacing-1)' }}>
+                      <strong>{addr.location_address_type === 1 ? 'Rozliczeniowy' : 'Korespondencyjny'}:</strong>{' '}
+                      {addr.location_street_name} {addr.location_house}
+                      {addr.location_flat && `/${addr.location_flat}`}
+                      {addr.location_zip && `, ${addr.location_zip}`} {addr.location_city_name}
+                    </div>
+                  ))}
                 </div>
               )}
+
               {formData.contacts.length > 0 && (
-                <div>
-                  <strong>Kontakty:</strong> {formData.contacts.length}
+                <div style={{ 
+                  padding: 'var(--spacing-2)',
+                  backgroundColor: 'var(--color-bg-primary)',
+                  borderRadius: 'var(--radius-sm)',
+                  cursor: 'pointer'
+                }}
+                onClick={() => setStep(5)}
+                >
+                  <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-tertiary)', marginBottom: 'var(--spacing-1)' }}>
+                    Kontakty
+                  </div>
+                  {formData.contacts.filter(c => c.contact.trim().length > 0).map((contact, idx) => {
+                    const types: Record<number, string> = {
+                      1: 'Tel. komórkowy',
+                      4: 'Tel. stacjonarny',
+                      8: 'Email',
+                      2: 'Fax',
+                      256: 'WWW'
+                    };
+                    return (
+                      <div key={idx} style={{ marginBottom: 'var(--spacing-1)' }}>
+                        <strong>{types[contact.type] || 'Kontakt'}:</strong> {contact.contact}
+                        {contact.name && ` (${contact.name})`}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -1508,6 +1825,4 @@ const ClientAddWizardNew: React.FC = () => {
 };
 
 export default ClientAddWizardNew;
-
-
 
