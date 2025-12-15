@@ -1,0 +1,38 @@
+import { Routes, Route } from 'react-router-dom';
+import Login from './components/Login';
+import Dashboard from './components/Dashboard';
+import ClientsList from './components/ClientsList';
+import ClientDetail from './components/ClientDetail';
+import AddNodeForm from './components/AddNodeForm';
+import AppShell from './components/layout/AppShell';
+
+import TicketList from './components/tickets/TicketList';
+import TicketDetail from './components/tickets/TicketDetail';
+
+import ClientAddWizard from './components/clients/ClientAddWizardNew';
+
+import NodeList from './components/nodes/NodeList';
+import NodeDetail from './components/nodes/NodeDetail';
+import MapView from './components/maps/MapView';
+
+function App() {
+  return (
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route path="/login" element={<Login />} />
+        <Route path="/" element={<Dashboard />} />
+        <Route path="/clients" element={<ClientsList />} />
+        <Route path="/clients/add" element={<ClientAddWizard />} />
+        <Route path="/clients/:id" element={<ClientDetail />} />
+        <Route path="/clients/:id/add-node" element={<AddNodeForm />} />
+        <Route path="/tickets" element={<TicketList />} />
+        <Route path="/tickets/:id" element={<TicketDetail />} />
+        <Route path="/nodes" element={<NodeList />} />
+        <Route path="/nodes/:id" element={<NodeDetail />} />
+        <Route path="/map" element={<MapView />} />
+      </Route>
+    </Routes>
+  );
+}
+
+export default App;
