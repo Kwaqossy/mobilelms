@@ -429,6 +429,108 @@ Lub skonfiguruj logrotate (zaawansowane).
 
 ---
 
+## NetworkError przy logowaniu
+
+### Problem
+
+Błąd "NetworkError when attempting to fetch resource" przy próbie logowania.
+
+### Rozwiązanie
+
+#### 1. Naprawiono obsługę OPTIONS (CORS preflight)
+- Przeniesiono obsługę OPTIONS na sam początek pliku `lms/api/index.php`
+- Teraz OPTIONS request zwraca 200 OK z odpowiednimi nagłówkami CORS
+
+#### 2. Ulepszona obsługa błędów w frontendzie
+- Dodano `credentials: 'include'` do wszystkich requestów fetch
+- Lepsze logowanie błędów sieciowych
+- Informacyjne komunikaty błędów dla użytkownika
+
+#### 3. Sprawdzenie konfiguracji
+
+**Backend (lms.kobas.pl):**
+```bash
+# Test OPTIONS (preflight)
+curl -v -X OPTIONS https://lms.kobas.pl/api/login \
+  -H "Origin: https://mobilelms.kobas.pl" \
+  -H "Access-Control-Request-Method: POST"
+
+# Powinien zwrócić:
+# HTTP/1.1 200 OK
+# Access-Control-Allow-Origin: https://mobilelms.kobas.pl
+```
+
+**Frontend (mobilelms.kobas.pl):**
+- Sprawdź w DevTools → Network czy requesty idą do `https://lms.kobas.pl/api/login`
+- Sprawdź czy nie ma błędów CORS w konsoli
+
+#### 4. Możliwe przyczyny NetworkError
+
+1. **Brak połączenia internetowego**
+   - Sprawdź czy przeglądarka ma dostęp do internetu
+   - Sprawdź czy `https://lms.kobas.pl` jest dostępny
+
+2. **Błędny URL API**
+   - Sprawdź `VITE_API_URL` w `.env` lub używa domyślnego `https://lms.kobas.pl/api`
+   - Sprawdź w DevTools → Network jaki URL jest używany
+
+3. **Problem z certyfikatem SSL**
+   - Sprawdź czy certyfikat dla `lms.kobas.pl` jest ważny
+   - Sprawdź czy przeglądarka nie blokuje połączenia
+
+4. **Problem z routingiem Apache**
+   - Sprawdź czy `/api/*` jest poprawnie przekierowane do `/var/www/html/lms/lms/api/index.php`
+   - Sprawdź logi Apache: `tail -f /var/log/apache2/error.log`
+
+5. **Problem z CORS**
+   - Sprawdź czy Origin w requestach to `https://mobilelms.kobas.pl`
+   - Sprawdź czy backend zwraca odpowiednie nagłówki CORS
+
+#### 5. Debugowanie
+
+**W przeglądarce (DevTools):**
+1. Otwórz DevTools (F12)
+2. Przejdź do zakładki Network
+3. Spróbuj się zalogować
+4. Sprawdź request do `/api/login`:
+   - Status code
+   - Headers (szczególnie CORS headers)
+   - Response body
+   - Console errors
+
+**W konsoli przeglądarki:**
+```javascript
+// Test bezpośrednio w konsoli
+fetch('https://lms.kobas.pl/api/login', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ username: 'test', password: 'test' })
+})
+.then(r => r.json())
+.then(console.log)
+.catch(console.error);
+```
+
+#### 6. Sprawdzenie logów
+
+```bash
+# Logi Apache
+tail -f /var/log/apache2/error.log
+
+# Logi PHP (jeśli włączone)
+tail -f /var/log/php*.log
+
+# Sprawdź czy API jest dostępne
+curl -v https://lms.kobas.pl/api/login
+```
+
+**Status po naprawie:**
+- ✅ OPTIONS request zwraca 200 OK
+- ✅ CORS headers są poprawnie ustawione
+- ✅ Frontend ma lepszą obsługę błędów
+
+---
+
 ## Checklist Debugowania
 
 Gdy masz problem:
