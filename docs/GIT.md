@@ -125,6 +125,10 @@ git add docs/
 
 # Wymuś dodanie (nawet jeśli w .gitignore)
 git add -f lms/api/index.php
+
+# Jeśli git add nie działa (np. dla plików w częściowo ignorowanym katalogu)
+# Użyj update-index bezpośrednio:
+git update-index --add lms/api/index.php
 ```
 
 ### Commity
