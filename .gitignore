@@ -59,17 +59,8 @@ coverage/
 webapp/lms-frontend/dist/sw.js
 webapp/lms-frontend/dist/workbox-*.js
 
-# Oryginalny LMS - wyklucz wszystko oprócz naszych zmian
-# Wyklucz cały katalog lms/ oprócz naszego API
-lms/*
-!lms/api/
-lms/api/*
-!lms/api/index.php
-!lms/api/.htaccess
-!lms/api/check_user.php
-!lms/api/test_login.php
-
-# Wyklucz niepotrzebne katalogi oryginalnego LMS
+# Oryginalny LMS - wyklucz konkretne katalogi
+# lms/api/ NIE jest wykluczony - będzie śledzony
 lms/modules/
 lms/templates/
 lms/userpanel/
@@ -87,6 +78,8 @@ lms/plugins/
 lms/documents/
 lms/bin/
 lms/storage/
+lms/lib/
+lms/vendor/
 lms/.git/
 lms/.github/
 lms/.gitignore
