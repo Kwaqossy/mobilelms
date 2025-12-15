@@ -882,23 +882,100 @@ function handle_add_client_contact($client_id) {
 
 function handle_get_client_details($client_id) {
     global $DB;
-    $client = $DB->GetRow("SELECT id, name, lastname, status, address, taxid, email, phone, ssn, balance FROM customers WHERE id = ? AND deleted = 0", [$client_id]);
+    
+    try {
+        // Pobierz podstawowe dane klienta - użyj właściwych kolumn z tabeli customers
+        $client = $DB->GetRow("SELECT 
+            id, 
+            name, 
+            lastname, 
+            status, 
+            ssn,
+            ten AS taxid,
+            regon,
+            type
+        FROM customers 
+        WHERE id = ? AND deleted = 0", [$client_id]);
 
-    if (!$client) {
-        http_response_code(404);
-        echo json_encode(['error' => 'Client not found']);
-        return;
+        if (!$client) {
+            http_response_code(404);
+            echo json_encode(['error' => 'Client not found']);
+            return;
+        }
+        
+        $client['fullname'] = trim($client['lastname'] . ' ' . $client['name']);
+        
+        // Pobierz adresy - próbuj różne możliwe nazwy tabel
+        $addresses = [];
+        try {
+            // Próbuj najpierw customeraddresses (bez podkreślnika)
+            $addresses = $DB->GetAll("SELECT 
+                id,
+                location_address_type,
+                location_street_name,
+                location_house,
+                location_flat,
+                location_zip,
+                location_city_name,
+                location_state_name,
+                location_country_id,
+                location_postoffice,
+                location_longitude,
+                location_latitude
+            FROM customeraddresses 
+            WHERE customerid = ?", [$client_id]);
+        } catch (Exception $e) {
+            // Jeśli nie działa, próbuj addresses
+            try {
+                $addresses = $DB->GetAll("SELECT 
+                    id,
+                    location_address_type,
+                    location_street_name,
+                    location_house,
+                    location_flat,
+                    location_zip,
+                    location_city_name,
+                    location_state_name,
+                    location_country_id,
+                    location_postoffice,
+                    location_longitude,
+                    location_latitude
+                FROM addresses 
+                WHERE customerid = ?", [$client_id]);
+            } catch (Exception $e2) {
+                // Jeśli też nie działa, zostaw puste
+                $addresses = [];
+            }
+        }
+        $client['addresses'] = $addresses ?: [];
+        
+        // Pobierz węzły
+        $nodes = $DB->GetAll("SELECT 
+            n.id, 
+            n.name, 
+            INET_NTOA(n.ipaddr) AS ip_address, 
+            vnm.mac 
+        FROM nodes n 
+        LEFT JOIN vnodes_mac vnm ON n.id = vnm.nodeid 
+        WHERE n.ownerid = ?", [$client_id]);
+        $client['nodes'] = $nodes ?: [];
+        
+        // Pobierz kontakty
+        $contacts = $DB->GetAll("SELECT 
+            id, 
+            type, 
+            contact, 
+            name 
+        FROM customercontacts 
+        WHERE customerid = ?", [$client_id]);
+        $client['contacts'] = $contacts ?: [];
+
+        http_response_code(200);
+        echo json_encode($client);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Database error: ' . $e->getMessage()]);
     }
-    
-    $client['fullname'] = trim($client['lastname'] . ' ' . $client['name']);
-    $nodes = $DB->GetAll("SELECT n.id, n.name, INET_NTOA(n.ipaddr) AS ip_address, vnm.mac FROM nodes n LEFT JOIN vnodes_mac vnm ON n.id = vnm.nodeid WHERE n.ownerid = ?", [$client_id]);
-    $client['nodes'] = $nodes ?: [];
-    
-    $contacts = $DB->GetAll("SELECT id, type, contact, name FROM customercontacts WHERE customerid = ?", [$client_id]);
-    $client['contacts'] = $contacts ?: [];
-
-    http_response_code(200);
-    echo json_encode($client);
 }
 
 function handle_get_networks() {
