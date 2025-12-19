@@ -86,6 +86,13 @@ if (!function_exists('uptimef')) {
 }
 
 require_once __DIR__ . '/../vendor/autoload.php';
+
+if (!defined('LIB_DIR')) {
+    $defaultLibDir = dirname(__DIR__) . '/lib';
+    $configuredLibDir = $CONFIG['directories']['lib_dir'] ?? $defaultLibDir;
+    define('LIB_DIR', $configuredLibDir);
+}
+
 require_once __DIR__ . '/../lib/common.php';
 
 // Load configuration PRZED language.php (który używa ConfigHelper)
