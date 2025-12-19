@@ -65,6 +65,14 @@ api_log('Request Method', ['method' => $_SERVER['REQUEST_METHOD'] ?? 'UNKNOWN'])
 // Define CONFIG_FILE PRZED require_once language.php (który go wymaga)
 define('CONFIG_FILE', DIRECTORY_SEPARATOR . 'etc' . DIRECTORY_SEPARATOR . 'lms' . DIRECTORY_SEPARATOR . 'lms.ini');
 
+// Load configuration early for API context
+$CONFIG = [];
+if (file_exists(CONFIG_FILE) && is_readable(CONFIG_FILE)) {
+    $CONFIG = (array) parse_ini_file(CONFIG_FILE, true);
+} else {
+    api_log('WARNING: Cannot read config file', ['file' => CONFIG_FILE]);
+}
+
 // Fallback uptime formatter for API context (language.php is not loaded here)
 if (!function_exists('uptimef')) {
     function uptimef($seconds)
@@ -94,14 +102,6 @@ if (!defined('LIB_DIR')) {
 }
 
 require_once __DIR__ . '/../lib/common.php';
-
-// Load configuration PRZED language.php (który używa ConfigHelper)
-$CONFIG = [];
-if (file_exists(CONFIG_FILE) && is_readable(CONFIG_FILE)) {
-    $CONFIG = (array) parse_ini_file(CONFIG_FILE, true);
-} else {
-    api_log('WARNING: Cannot read config file', ['file' => CONFIG_FILE]);
-}
 
 // NIE ładuj language.php tutaj - wymaga pełnej inicjalizacji LMS z bazą danych
 // Funkcje walidacji (check_ten, check_regon, etc.) będą dostępne tylko w handlerach
