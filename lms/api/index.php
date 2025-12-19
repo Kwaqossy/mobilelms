@@ -65,6 +65,26 @@ api_log('Request Method', ['method' => $_SERVER['REQUEST_METHOD'] ?? 'UNKNOWN'])
 // Define CONFIG_FILE PRZED require_once language.php (który go wymaga)
 define('CONFIG_FILE', DIRECTORY_SEPARATOR . 'etc' . DIRECTORY_SEPARATOR . 'lms' . DIRECTORY_SEPARATOR . 'lms.ini');
 
+// Fallback uptime formatter for API context (language.php is not loaded here)
+if (!function_exists('uptimef')) {
+    function uptimef($seconds)
+    {
+        $seconds = max(0, (int)$seconds);
+        $days = intdiv($seconds, 86400);
+        $hours = intdiv($seconds % 86400, 3600);
+        $minutes = intdiv($seconds % 3600, 60);
+        $parts = [];
+        if ($days > 0) {
+            $parts[] = $days . 'd';
+        }
+        if ($hours > 0 || $days > 0) {
+            $parts[] = $hours . 'h';
+        }
+        $parts[] = $minutes . 'm';
+        return implode(' ', $parts);
+    }
+}
+
 require_once __DIR__ . '/../vendor/autoload.php';
 require_once __DIR__ . '/../lib/common.php';
 
