@@ -13,6 +13,7 @@ import ClientAddWizard from './components/clients/ClientAddWizardNew';
 
 import NodeList from './components/nodes/NodeList';
 import NodeDetail from './components/nodes/NodeDetail';
+import AddNodeFormNew from './components/nodes/AddNodeFormNew';
 import MapView from './components/maps/MapView';
 
 function App() {
@@ -24,7 +25,8 @@ function App() {
         <Route path="/clients" element={<ClientsList />} />
         <Route path="/clients/add" element={<ClientAddWizard />} />
         <Route path="/clients/:id" element={<ClientDetail />} />
-        <Route path="/clients/:id/add-node" element={<AddNodeForm />} />
+        <Route path="/clients/:id/add-node" element={<AddNodeFormNew />} />
+        <Route path="/clients/:id/add-node-old" element={<AddNodeForm />} />
         <Route path="/tickets" element={<TicketList />} />
         <Route path="/tickets/:id" element={<TicketDetail />} />
         <Route path="/nodes" element={<NodeList />} />

@@ -1,0 +1,69 @@
+{
+  "mcpServers": {
+    "lms-filesystem": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "/var/www/html/splitdev/.mcp/mcp-servers-repo/src/filesystem/dist/index.js",
+        "/var/www/html/lms"
+      ],
+      "description": "Filesystem MCP for the LMS repo root"
+    },
+    "lms-git": {
+      "type": "stdio",
+      "command": "/var/www/html/splitdev/.mcp/git_venv/bin/python",
+      "args": [
+        "-m",
+        "mcp_server_git",
+        "--repository",
+        "/var/www/html/lms"
+      ],
+      "description": "Git MCP for the LMS repo"
+    },
+    "lms-memory": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "/var/www/html/splitdev/.mcp/mcp-servers-repo/src/memory/dist/index.js"
+      ],
+      "description": "Memory MCP for project notes and summaries"
+    },
+    "lms-sequential": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "/var/www/html/splitdev/.mcp/mcp-servers-repo/src/sequentialthinking/dist/index.js"
+      ],
+      "description": "Sequential thinking MCP for multi-step reasoning"
+    },
+    "lms-puppeteer": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "/var/www/html/splitdev/.mcp/puppeteer/node_modules/@modelcontextprotocol/server-puppeteer/dist/index.js"
+      ],
+      "description": "Puppeteer MCP for browser automation"
+    },
+    "lms-db": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@bytebase/dbhub",
+        "--config",
+        "/var/www/html/lms/dbhub.toml"
+      ],
+      "description": "LMS Database - MySQL/MariaDB connection for schema exploration and queries (max 500 rows per query via dbhub.toml)"
+    },
+    "lms-docs": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "/var/www/html/lms/lms/doc"
+      ],
+      "description": "LMS Documentation - Access to local HTML/SGML documentation, README, ChangeLog"
+    }
+  }
+}

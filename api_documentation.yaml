@@ -1,0 +1,189 @@
+openapi: 3.0.0
+info:
+  title: LMS Mobile API
+  description: API do obsługi aplikacji mobilnej dla systemu LMS. Umożliwia pracownikom terenowym zarządzanie kluczowymi danymi.
+  version: 1.0.0
+
+servers:
+  - url: 'https://lms.kobas.pl'
+    description: Serwer produkcyjny
+
+paths:
+  /api/login:
+    post:
+      summary: Logowanie pracownika
+      description: Uwierzytelnia użytkownika (pracownika) na podstawie loginu i hasła, a w odpowiedzi zwraca token JWT.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username:
+                  type: string
+                  example: 'admin'
+                password:
+                  type: string
+                  example: 'sekretnehaslo'
+      responses:
+        '200':
+          description: Pomyślne logowanie
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+                    description: Token JWT do uwierzytelniania dalszych zapytań.
+                    example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...'
+                  expires_in:
+                    type: integer
+                    description: Czas ważności tokena w sekundach.
+                    example: 3600
+        '401':
+          description: Nieprawidłowe dane logowania
+
+  /api/clients:
+    get:
+      summary: Lista klientów
+      description: Zwraca listę klientów z możliwością wyszukiwania i paginacji.
+      parameters:
+        - in: query
+          name: token
+          required: true
+          schema:
+            type: string
+          description: Token JWT.
+        - in: query
+          name: search
+          schema:
+            type: string
+          description: Ciąg znaków do wyszukania w nazwie, adresie, telefonie itp.
+        - in: query
+          name: page
+          schema:
+            type: integer
+            default: 1
+          description: Numer strony wyników.
+      responses:
+        '200':
+          description: Lista klientów
+        '401':
+          description: Nieprawidłowy token
+
+    post:
+      summary: Dodaj nowego klienta
+      description: Tworzy nowego klienta w systemie.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token:
+                  type: string
+                  description: Token JWT.
+                name:
+                  type: string
+                  example: 'Nowy Klient'
+                address:
+                  type: string
+                  example: 'ul. Projektowa 5, 01-123 Gdańsk'
+                phone:
+                  type: string
+                  example: '500-600-700'
+      responses:
+        '201':
+          description: Klient pomyślnie utworzony
+        '400':
+          description: Nieprawidłowe dane wejściowe
+        '401':
+          description: Nieprawidłowy token
+
+  /api/clients/{id}:
+    get:
+      summary: Pobierz szczegóły klienta
+      description: Zwraca szczegółowe informacje o konkretnym kliencie.
+      parameters:
+        - in: query
+          name: token
+          required: true
+          schema:
+            type: string
+          description: Token JWT.
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+          description: ID klienta.
+      responses:
+        '200':
+          description: Szczegółowe dane klienta
+        '401':
+          description: Nieprawidłowy token
+        '404':
+          description: Klient nie znaleziony
+
+  /api/clients/{id}/nodes:
+    post:
+      summary: Dodaj komputer do klienta
+      description: Tworzy nowy komputer (węzeł) i przypisuje go do klienta.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+          description: ID klienta, do którego zostanie dodany komputer.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token:
+                  type: string
+                  description: Token JWT.
+                name:
+                  type: string
+                  example: 'PC-Biuro'
+                network_id:
+                  type: integer
+                  example: 1
+                ip_address:
+                  type: string
+                  example: '192.168.1.100'
+                mac_address:
+                  type: string
+                  example: '00:1A:2B:3C:4D:5E'
+      responses:
+        '201':
+          description: Komputer pomyślnie utworzony
+        '400':
+          description: Nieprawidłowe dane wejściowe
+        '401':
+          description: Nieprawidłowy token
+        '404':
+          description: Klient nie znaleziony
+
+  /api/networks:
+    get:
+      summary: Lista sieci
+      description: Zwraca listę dostępnych sieci, aby umożliwić przypisanie komputera.
+      parameters:
+        - in: query
+          name: token
+          required: true
+          schema:
+            type: string
+          description: Token JWT.
+      responses:
+        '200':
+          description: Lista sieci
+        '401':
+          description: Nieprawidłowy token

@@ -4,7 +4,7 @@ import { api } from '../../services/api';
 import L from 'leaflet';
 
 // Fix Leaflet default icon issue in React
-// @ts-ignore
+// @ts-expect-error - Leaflet default icon override for bundlers
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
   iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png',
@@ -12,8 +12,17 @@ L.Icon.Default.mergeOptions({
   shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
 });
 
+interface MapNode {
+  id: number;
+  name?: string;
+  ipaddr?: string;
+  location?: string;
+  latitude: number | string;
+  longitude: number | string;
+}
+
 const MapView: React.FC = () => {
-  const [nodes, setNodes] = useState<any[]>([]);
+  const [nodes, setNodes] = useState<MapNode[]>([]);
   const [loading, setLoading] = useState(true);
   const [position, setPosition] = useState<[number, number]>([52.2297, 21.0122]); // Default Warsaw
 
@@ -30,11 +39,11 @@ const MapView: React.FC = () => {
       try {
           const data = await api.getNodes({ limit: 500 });
           // Filter nodes with valid coordinates (simple check)
-          const validNodes = data.filter((n: any) => 
-              n.latitude && n.longitude && 
-              !isNaN(parseFloat(n.latitude)) && !isNaN(parseFloat(n.longitude)) &&
-              parseFloat(n.latitude) !== 0 && parseFloat(n.longitude) !== 0
-          );
+          const validNodes = (data as MapNode[]).filter((node) => {
+              const lat = Number(node.latitude);
+              const lng = Number(node.longitude);
+              return Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0;
+          });
           setNodes(validNodes);
       } catch (e) {
           console.error(e);
@@ -53,7 +62,7 @@ const MapView: React.FC = () => {
                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
             />
             {nodes.map(node => (
-                <Marker key={node.id} position={[parseFloat(node.latitude), parseFloat(node.longitude)]}>
+                <Marker key={node.id} position={[Number(node.latitude), Number(node.longitude)]}>
                     <Popup>
                         <strong>{node.name}</strong><br/>
                         IP: {node.ipaddr}<br/>
@@ -67,4 +76,3 @@ const MapView: React.FC = () => {
 }
 
 export default MapView;
-

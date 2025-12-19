@@ -1,0 +1,25 @@
+{
+  "mcpServers": {
+    "lms-db": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@bytebase/dbhub",
+        "--config",
+        "/var/www/html/lms/dbhub.toml"
+      ],
+      "description": "LMS Database - MySQL/MariaDB connection for schema exploration and queries (max 500 rows per query via dbhub.toml). Copy dbhub.toml.example to dbhub.toml and fill in your credentials."
+    },
+    "lms-docs": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "/var/www/html/lms/lms/doc"
+      ],
+      "description": "LMS Documentation - Access to local HTML/SGML documentation, README, ChangeLog"
+    }
+  }
+}

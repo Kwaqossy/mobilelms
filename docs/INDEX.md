@@ -16,6 +16,7 @@
   - Struktura katalogów
   - Quick start
   - Stack technologiczny
+  - Aktualny stan (snapshot)
   - Główne funkcjonalności
 
 ### Dla Deweloperów
@@ -44,6 +45,13 @@
   - Endpointy (klienci, węzły, zgłoszenia, sieci, dashboard)
   - Format błędów
   - Przykłady użycia (curl, JavaScript)
+
+- **[MOBILE_APP_REFERENCE.md](./MOBILE_APP_REFERENCE.md)** - Referencja dla Aplikacji Mobilnej
+  - Struktura bazy danych (customers, nodes, networks, macs)
+  - Statusy klientów i stany komputerów (access, warning/notice, lastonline)
+  - Mechanizm wykrywania online/offline
+  - Przykładowe zapytania SQL
+  - Relacje między tabelami
 
 - **[FORMS_DESIGN.md](./FORMS_DESIGN.md)** - Projektowanie Formularzy
   - Analiza formularza dodawania klienta w LMS
@@ -102,6 +110,7 @@
 - **...dodać endpoint API** → [API.md](./API.md) + [WORKFLOWS.md](./WORKFLOWS.md)
 - **...zrozumieć dashboard** → [DASHBOARD.md](./DASHBOARD.md)
 - **...zaprojektować formularz** → [FORMS_DESIGN.md](./FORMS_DESIGN.md)
+- **...sprawdzić strukturę bazy danych** → [MOBILE_APP_REFERENCE.md](./MOBILE_APP_REFERENCE.md)
 - **...zdeployować na produkcję** → [DEPLOYMENT.md](./DEPLOYMENT.md)
 - **...sprawdzić logi API** → [TROUBLESHOOTING.md](./TROUBLESHOOTING.md#system-logowania-api)
 - **...zrobić commit** → [GIT.md](./GIT.md) (standardy commitów)
@@ -145,4 +154,3 @@
 ---
 
 **Wersja dokumentacji:** 1.0.0
-

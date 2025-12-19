@@ -497,6 +497,8 @@ if ($route === '/login' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     handle_create_node($matches[1]);
 } elseif ($route === '/networks' && $_SERVER['REQUEST_METHOD'] === 'GET') {
     handle_get_networks();
+} elseif (preg_match('/^\/networks\/(\d+)\/first-free-ip$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    handle_get_first_free_ip($matches[1]);
 } elseif ($route === '/tickets' && $_SERVER['REQUEST_METHOD'] === 'GET') {
     handle_get_tickets();
 } elseif (preg_match('/^\/tickets\/(\d+)$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'GET') {
@@ -511,6 +513,14 @@ if ($route === '/login' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     handle_get_node_details($matches[1]);
 } elseif (preg_match('/^\/nodes\/(\d+)$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'PATCH') {
     handle_update_node($matches[1]);
+} elseif (preg_match('/^\/nodes\/(\d+)$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'DELETE') {
+    handle_delete_node($matches[1]);
+} elseif (preg_match('/^\/nodes\/(\d+)\/access$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    handle_toggle_node_access($matches[1]);
+} elseif (preg_match('/^\/nodes\/(\d+)\/warning$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    handle_toggle_node_warning($matches[1]);
+} elseif ($route === '/search' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    handle_global_search();
 } elseif ($route === '/dashboard/stats' && $_SERVER['REQUEST_METHOD'] === 'GET') {
     handle_dashboard_stats();
 } elseif ($route === '/gus/search' && $_SERVER['REQUEST_METHOD'] === 'GET') {
@@ -999,6 +1009,22 @@ function handle_create_node($client_id) {
     $network_id = $input['network_id'] ?? null;
     $ip_address = $input['ip_address'] ?? null;
     $mac_address = $input['mac_address'] ?? null;
+    $login = $input['login'] ?? null;
+    $passwd = $input['passwd'] ?? '';
+    $access = isset($input['access']) ? (int) $input['access'] : 1;
+    $warning = isset($input['warning']) ? (int) $input['warning'] : 0;
+    $info = $input['info'] ?? '';
+    $latitude = $input['latitude'] ?? null;
+    $longitude = $input['longitude'] ?? null;
+
+    $macs = $input['macs'] ?? [];
+    if (!is_array($macs)) {
+        $macs = [];
+    }
+    $macs = array_values(array_unique(array_filter(array_map('trim', $macs))));
+    if (!empty($mac_address) && !in_array($mac_address, $macs, true)) {
+        array_unshift($macs, $mac_address);
+    }
 
     if (empty($name) || empty($network_id) || empty($ip_address) || empty($mac_address)) {
         http_response_code(400);
@@ -1013,7 +1039,8 @@ function handle_create_node($client_id) {
         return;
     }
 
-    $sql_node = "INSERT INTO nodes (name, ownerid, ipaddr, netid, creatorid, creationdate, moddate) VALUES (?, ?, INET_ATON(?), ?, ?, ?, ?)";
+    $sql_node = "INSERT INTO nodes (name, ownerid, ipaddr, netid, creatorid, creationdate, moddate, login, passwd, access, warning, info, latitude, longitude)
+        VALUES (?, ?, INET_ATON(?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
     try {
         $DB->Execute($sql_node, [
             $name,
@@ -1023,20 +1050,66 @@ function handle_create_node($client_id) {
             AUTH_USER_ID, 
             time(),
             time(),
+            $login,
+            $passwd,
+            $access,
+            $warning,
+            $info,
+            $latitude,
+            $longitude
         ]);
         $node_id = $DB->GetLastInsertID();
 
         $sql_mac = "INSERT INTO macs (nodeid, mac) VALUES (?, ?)";
-        $DB->Execute($sql_mac, [
-            $node_id,
-            $mac_address,
-        ]);
+        foreach ($macs as $mac) {
+            $DB->Execute($sql_mac, [
+                $node_id,
+                $mac,
+            ]);
+        }
 
         http_response_code(201);
         echo json_encode(['id' => $node_id, 'message' => 'Node created successfully']);
     } catch (Exception $e) {
         http_response_code(500);
         echo json_encode(['error' => 'Database error: ' . $e->getMessage()]);
+    }
+}
+
+function handle_get_first_free_ip($netid) {
+    init_lms_components();
+    global $DB, $auth, $SYSLOG, $LMSCache;
+
+    $netid = (int) $netid;
+    if ($netid <= 0) {
+        send_error(400, 'Invalid network id');
+    }
+
+    try {
+        $networkManager = new LMSNetworkManager($DB, $auth, $LMSCache, $SYSLOG);
+        $network = $networkManager->GetNetworkRecord($netid, 1, 256, true);
+        $ip = null;
+
+        if (!empty($network['nodes']['address'])) {
+            $count = count($network['nodes']['address']);
+            for ($i = 0; $i < $count; $i++) {
+                $nodeId = $network['nodes']['id'][$i] ?? 0;
+                $nodeName = $network['nodes']['name'][$i] ?? '';
+                if (empty($nodeId) && empty($nodeName)) {
+                    $ip = $network['nodes']['address'][$i];
+                    break;
+                }
+            }
+        }
+
+        if (empty($ip)) {
+            send_error(404, 'No free IP address found for this network');
+        }
+
+        http_response_code(200);
+        echo json_encode(['ip' => $ip]);
+    } catch (Exception $e) {
+        send_error(500, 'Error fetching first free IP: ' . $e->getMessage());
     }
 }
 
@@ -1143,12 +1216,35 @@ function handle_get_node_details($id) {
             echo json_encode(['error' => 'Node not found']);
             return;
         }
-        // Include MAC
-        $node['mac'] = $nodeManager->GetNodeMACByID($id); // Helper or standard key?
-        // GetNode usually returns MAC in specific format or separate table link.
-        // Let's check GetNode output keys if possible. 
-        // Assuming GetNode returns basic info.
-        
+
+        // Get all MAC addresses for this node
+        $macs = $DB->GetCol('SELECT mac FROM macs WHERE nodeid = ? ORDER BY id', [$id]);
+        $node['macs'] = $macs ?: [];
+        $node['mac'] = !empty($macs) ? $macs[0] : null; // First MAC for backward compatibility
+
+        // Format IP address
+        if (isset($node['ipaddr']) && is_numeric($node['ipaddr'])) {
+            $node['ipaddr'] = long2ip($node['ipaddr']);
+        }
+
+        // Get owner info
+        if (!empty($node['ownerid'])) {
+            $owner = $DB->GetRow('SELECT id, name, lastname FROM customers WHERE id = ?', [$node['ownerid']]);
+            if ($owner) {
+                $node['owner'] = trim($owner['lastname'] . ' ' . $owner['name']);
+            }
+        }
+
+        // Ensure all required fields are present
+        $node['access'] = (int)($node['access'] ?? 0);
+        $node['warning'] = (int)($node['warning'] ?? 0);
+        $node['lastonline'] = (int)($node['lastonline'] ?? 0);
+        $node['info'] = $node['info'] ?? '';
+
+        // Calculate online status
+        $now = time();
+        $node['online'] = $node['lastonline'] && ($now - $node['lastonline']) < 900;
+
         http_response_code(200);
         echo json_encode($node);
     } catch (Exception $e) {
@@ -1169,22 +1265,55 @@ function handle_update_node($id) {
             echo json_encode(['error' => 'Node not found']);
             return;
         }
-        
+
         $data = $node;
+        $data['id'] = $id;
+
+        // Basic fields
         if (isset($input['name'])) $data['name'] = $input['name'];
         if (isset($input['ip_address'])) $data['ipaddr'] = $input['ip_address'];
-        
         if (isset($input['latitude'])) $data['latitude'] = $input['latitude'];
         if (isset($input['longitude'])) $data['longitude'] = $input['longitude'];
-        
+
+        // Extended fields
+        if (isset($input['access'])) $data['access'] = (int)$input['access'];
+        if (isset($input['warning'])) $data['warning'] = (int)$input['warning'];
+        if (isset($input['info'])) $data['info'] = Utils::removeInsecureHtml($input['info']);
+
+        // Update node using NodeUpdate
         $nodeManager->NodeUpdate($data);
-        
-        if (isset($input['mac_address'])) {
-            $DB->Execute('UPDATE macs SET mac = ? WHERE nodeid = ? LIMIT 1', [$input['mac_address'], $id]);
+
+        // Handle MAC addresses
+        if (isset($input['macs']) && is_array($input['macs'])) {
+            // Delete existing MACs
+            $DB->Execute('DELETE FROM macs WHERE nodeid = ?', [$id]);
+
+            // Insert new MACs
+            foreach ($input['macs'] as $mac) {
+                $mac = trim($mac);
+                if (!empty($mac)) {
+                    // Normalize MAC address format
+                    $mac = strtoupper(preg_replace('/[^A-F0-9]/', '', $mac));
+                    if (strlen($mac) === 12) {
+                        $mac = implode(':', str_split($mac, 2));
+                    }
+                    $DB->Execute('INSERT INTO macs (nodeid, mac) VALUES (?, ?)', [$id, $mac]);
+                }
+            }
+        } elseif (isset($input['mac_address'])) {
+            // Backward compatibility - single MAC
+            $mac = trim($input['mac_address']);
+            if (!empty($mac)) {
+                $mac = strtoupper(preg_replace('/[^A-F0-9]/', '', $mac));
+                if (strlen($mac) === 12) {
+                    $mac = implode(':', str_split($mac, 2));
+                }
+                $DB->Execute('UPDATE macs SET mac = ? WHERE nodeid = ? LIMIT 1', [$mac, $id]);
+            }
         }
-        
+
         http_response_code(200);
-        echo json_encode(['message' => 'Node updated']);
+        echo json_encode(['success' => true, 'id' => (int)$id, 'message' => 'Node updated']);
     } catch (Exception $e) {
         http_response_code(500);
         echo json_encode(['error' => 'Error updating node: ' . $e->getMessage()]);
@@ -1513,5 +1642,322 @@ function handle_gus_search() {
         error_log("GUS Search - EXCEPTION: " . $e->getMessage() . " in " . $e->getFile() . ":" . $e->getLine());
         http_response_code(500);
         echo json_encode(['error' => 'Error searching GUS: ' . $e->getMessage()]);
+    }
+}
+
+/**
+ * Toggle node access (connected/disconnected)
+ */
+function handle_toggle_node_access($id) {
+    global $DB, $auth, $SYSLOG, $LMSCache;
+
+    try {
+        $nodeManager = new LMSNodeManager($DB, $auth, $LMSCache, $SYSLOG);
+
+        // Check if node exists
+        $node = $nodeManager->GetNode($id);
+        if (!$node) {
+            http_response_code(404);
+            echo json_encode(['error' => 'Node not found']);
+            return;
+        }
+
+        // Get input (optional - if not provided, toggle current state)
+        $input = json_decode(file_get_contents('php://input'), true);
+
+        if (isset($input['access'])) {
+            // Explicit set
+            $access = (int)$input['access'];
+        } else {
+            // Toggle
+            $access = $node['access'] ? 0 : 1;
+        }
+
+        // Use NodeSet to change access
+        $result = $nodeManager->NodeSet($id, $access);
+
+        // Get updated node
+        $updatedNode = $nodeManager->GetNode($id);
+
+        http_response_code(200);
+        echo json_encode([
+            'success' => true,
+            'id' => (int)$id,
+            'access' => (int)$updatedNode['access'],
+            'message' => $updatedNode['access'] ? 'Node enabled' : 'Node disabled'
+        ]);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error toggling node access: ' . $e->getMessage()]);
+    }
+}
+
+/**
+ * Toggle node warning (notice on/off)
+ */
+function handle_toggle_node_warning($id) {
+    global $DB, $auth, $SYSLOG, $LMSCache;
+
+    try {
+        $nodeManager = new LMSNodeManager($DB, $auth, $LMSCache, $SYSLOG);
+
+        // Check if node exists
+        $node = $nodeManager->GetNode($id);
+        if (!$node) {
+            http_response_code(404);
+            echo json_encode(['error' => 'Node not found']);
+            return;
+        }
+
+        // Get input (optional)
+        $input = json_decode(file_get_contents('php://input'), true);
+
+        if (isset($input['warning'])) {
+            // Explicit set
+            $nodeManager->NodeSetWarn($id, (int)$input['warning']);
+        } else {
+            // Toggle
+            $nodeManager->NodeSwitchWarn($id);
+        }
+
+        // Get updated node
+        $updatedNode = $nodeManager->GetNode($id);
+
+        http_response_code(200);
+        echo json_encode([
+            'success' => true,
+            'id' => (int)$id,
+            'warning' => (int)$updatedNode['warning'],
+            'message' => $updatedNode['warning'] ? 'Warning enabled' : 'Warning disabled'
+        ]);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error toggling node warning: ' . $e->getMessage()]);
+    }
+}
+
+/**
+ * Delete node
+ */
+function handle_delete_node($id) {
+    global $DB, $auth, $SYSLOG, $LMSCache;
+
+    try {
+        $nodeManager = new LMSNodeManager($DB, $auth, $LMSCache, $SYSLOG);
+
+        // Check if node exists and get owner
+        $node = $nodeManager->GetNode($id);
+        if (!$node) {
+            http_response_code(404);
+            echo json_encode(['error' => 'Node not found']);
+            return;
+        }
+
+        $ownerid = $node['ownerid'];
+
+        // Delete the node
+        $nodeManager->DeleteNode($id);
+
+        http_response_code(200);
+        echo json_encode([
+            'success' => true,
+            'message' => 'Node deleted',
+            'customer_id' => (int)$ownerid
+        ]);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error deleting node: ' . $e->getMessage()]);
+    }
+}
+
+/**
+ * Global search across customers, nodes, and tickets
+ */
+function handle_global_search() {
+    global $DB, $auth, $SYSLOG, $LMSCache;
+
+    try {
+        $query = trim($_GET['q'] ?? '');
+        $types = isset($_GET['types']) ? explode(',', $_GET['types']) : ['customer', 'node', 'ticket'];
+        $limit = min((int)($_GET['limit'] ?? 10), 30);
+
+        if (strlen($query) < 2) {
+            http_response_code(400);
+            echo json_encode(['error' => 'Query must be at least 2 characters']);
+            return;
+        }
+
+        $results = [
+            'customers' => [],
+            'nodes' => [],
+            'tickets' => []
+        ];
+
+        $searchPattern = '%' . $query . '%';
+
+        // Check if query is an ID (starts with #)
+        $isIdSearch = preg_match('/^#(\d+)$/', $query, $idMatch);
+        $searchId = $isIdSearch ? (int)$idMatch[1] : null;
+
+        // Search customers
+        if (in_array('customer', $types)) {
+            $sql = "SELECT
+                c.id,
+                c.name,
+                c.lastname,
+                " . $DB->Concat('c.lastname', "' '", 'c.name') . " AS fullname,
+                c.status,
+                c.ten AS taxid
+            FROM customers c
+            WHERE c.deleted = 0 AND (";
+
+            $params = [];
+            $conditions = [];
+
+            if ($searchId) {
+                $conditions[] = "c.id = ?";
+                $params[] = $searchId;
+            } else {
+                $conditions[] = "c.name LIKE ?";
+                $conditions[] = "c.lastname LIKE ?";
+                $conditions[] = $DB->Concat('c.lastname', "' '", 'c.name') . " LIKE ?";
+                $conditions[] = "c.ten LIKE ?";
+                $conditions[] = "c.ssn LIKE ?";
+                $params = array_fill(0, 5, $searchPattern);
+            }
+
+            $sql .= implode(' OR ', $conditions) . ") ORDER BY c.lastname, c.name LIMIT ?";
+            $params[] = $limit;
+
+            $customers = $DB->GetAll($sql, $params);
+
+            if ($customers) {
+                foreach ($customers as $c) {
+                    $results['customers'][] = [
+                        'type' => 'customer',
+                        'id' => (int)$c['id'],
+                        'name' => trim($c['lastname'] . ' ' . $c['name']),
+                        'description' => $c['taxid'] ? 'NIP: ' . $c['taxid'] : '',
+                        'icon' => 'customer-' . ($c['status'] == 3 ? 'connected' : 'disconnected'),
+                        'action' => '/clients/' . $c['id']
+                    ];
+                }
+            }
+        }
+
+        // Search nodes
+        if (in_array('node', $types)) {
+            $sql = "SELECT
+                n.id,
+                n.name,
+                INET_NTOA(n.ipaddr) AS ip,
+                n.access,
+                n.lastonline,
+                " . $DB->Concat('c.lastname', "' '", 'c.name') . " AS owner
+            FROM vnodes n
+            LEFT JOIN customers c ON n.ownerid = c.id
+            WHERE n.ownerid > 0 AND (";
+
+            $params = [];
+            $conditions = [];
+
+            if ($searchId) {
+                $conditions[] = "n.id = ?";
+                $params[] = $searchId;
+            } else {
+                $conditions[] = "n.name LIKE ?";
+                $conditions[] = "n.mac LIKE ?";
+                $conditions[] = "INET_NTOA(n.ipaddr) LIKE ?";
+                $params = array_fill(0, 3, $searchPattern);
+            }
+
+            $sql .= implode(' OR ', $conditions) . ") ORDER BY n.name LIMIT ?";
+            $params[] = $limit;
+
+            $nodes = $DB->GetAll($sql, $params);
+
+            if ($nodes) {
+                $now = time();
+                foreach ($nodes as $n) {
+                    $isOnline = $n['lastonline'] && ($now - $n['lastonline']) < 900; // 15 min
+                    $results['nodes'][] = [
+                        'type' => 'node',
+                        'id' => (int)$n['id'],
+                        'name' => $n['name'],
+                        'description' => 'IP: ' . $n['ip'] . ' | ' . $n['owner'],
+                        'icon' => 'node-' . ($isOnline ? 'online' : 'offline'),
+                        'action' => '/nodes/' . $n['id'],
+                        'access' => (int)$n['access'],
+                        'online' => $isOnline
+                    ];
+                }
+            }
+        }
+
+        // Search tickets
+        if (in_array('ticket', $types)) {
+            // Define RT constants if not already defined
+            if (!defined('RT_RESOLVED')) {
+                define('RT_NEW', 0);
+                define('RT_OPEN', 1);
+                define('RT_RESOLVED', 2);
+                define('RT_DEAD', 3);
+            }
+
+            $sql = "SELECT
+                t.id,
+                t.subject,
+                t.state,
+                " . $DB->Concat('c.lastname', "' '", 'c.name') . " AS customername
+            FROM rttickets t
+            LEFT JOIN customers c ON t.customerid = c.id
+            WHERE t.deleted = 0 AND (";
+
+            $params = [];
+            $conditions = [];
+
+            if ($searchId) {
+                $conditions[] = "t.id = ?";
+                $params[] = $searchId;
+            } else {
+                $conditions[] = "t.subject LIKE ?";
+                $conditions[] = "t.requestor LIKE ?";
+                $params = array_fill(0, 2, $searchPattern);
+            }
+
+            $sql .= implode(' OR ', $conditions) . ") ORDER BY t.createtime DESC LIMIT ?";
+            $params[] = $limit;
+
+            $tickets = $DB->GetAll($sql, $params);
+
+            if ($tickets) {
+                $stateNames = ['Nowy', 'Otwarty', 'Rozwiązany', 'Zamknięty'];
+                foreach ($tickets as $t) {
+                    $results['tickets'][] = [
+                        'type' => 'ticket',
+                        'id' => (int)$t['id'],
+                        'name' => '#' . $t['id'] . ' ' . $t['subject'],
+                        'description' => ($t['customername'] ?? 'Brak klienta') . ' | ' . ($stateNames[$t['state']] ?? 'Nieznany'),
+                        'icon' => 'ticket-' . ($t['state'] == 0 ? 'new' : ($t['state'] == 1 ? 'open' : 'resolved')),
+                        'action' => '/tickets/' . $t['id'],
+                        'state' => (int)$t['state']
+                    ];
+                }
+            }
+        }
+
+        http_response_code(200);
+        echo json_encode([
+            'results' => $results,
+            'query' => $query,
+            'counts' => [
+                'customers' => count($results['customers']),
+                'nodes' => count($results['nodes']),
+                'tickets' => count($results['tickets'])
+            ]
+        ]);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error in global search: ' . $e->getMessage()]);
     }
 }

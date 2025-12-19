@@ -15,6 +15,17 @@ Progressive Web App (PWA) dla techników terenowych systemu LMS (Lan Management 
 
 ---
 
+## 📌 Aktualny stan (snapshot)
+
+- **GUS API:** `/api/gus/search` działa dla `type=ten` (NIP); brak `regon` i `rbe`.
+- **Formularz klienta:** używany jest `ClientAddWizardNew` (kroki + sekcje), z `AddressForm`, `CollapsibleSection`, `GusSearchInput`.
+- **Stabilność UI:** `ErrorBoundary` jest podłączony w `src/main.tsx`.
+- **Sesja JWT:** działa auto-odświeżanie tokenu (`useTokenRefresh` w `AppShell`).
+- **JWT secret:** odczyt z configu jest, ale w kodzie istnieje fallback domyślnego klucza (do usunięcia).
+- **Skeleton UI:** `SkeletonLoader` istnieje, ale nie jest użyty we wszystkich listach.
+
+---
+
 ## 📚 Struktura Dokumentacji
 
 1. **[ARCHITECTURE.md](./ARCHITECTURE.md)** - Architektura systemu, stack technologiczny, wzorce projektowe
@@ -185,5 +196,4 @@ npm run build
 
 ---
 
-**Ostatnia aktualizacja:** 2025-01-27
-
+**Ostatnia aktualizacja:** 2025-12-19

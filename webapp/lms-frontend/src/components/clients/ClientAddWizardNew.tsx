@@ -17,6 +17,22 @@ interface ConsentData {
 
 const DRAFT_STORAGE_KEY = 'client_add_draft';
 
+type ApiError = {
+  message?: string;
+  details?: Record<string, string>;
+};
+
+const getApiErrorMessage = (error: unknown): string | null => {
+  if (error instanceof Error) {
+    return error.message;
+  }
+  if (typeof error === 'object' && error !== null && 'message' in error) {
+    const message = (error as { message?: unknown }).message;
+    return typeof message === 'string' ? message : null;
+  }
+  return null;
+};
+
 const ClientAddWizardNew: React.FC = () => {
   const navigate = useNavigate();
   const [step, setStep] = useState(0);
@@ -103,7 +119,7 @@ const ClientAddWizardNew: React.FC = () => {
   }, [formData, step, gusDataLoaded]);
 
   // Walidacja w czasie rzeczywistym
-  const validateField = (field: string, value: any): string | null => {
+  const validateField = (field: string, value: string): string | null => {
     switch (field) {
       case 'lastname':
         if (!value?.trim()) return 'Nazwisko/Nazwa firmy jest wymagane';
@@ -131,7 +147,7 @@ const ClientAddWizardNew: React.FC = () => {
             const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
             if (!emailRegex.test(value)) return 'Nieprawidłowy format email';
           } else if (contactType === 1 || contactType === 4) { // Telefon
-            const phoneRegex = /^[\d\s\-\+\(\)]+$/;
+            const phoneRegex = /^[\d\s\-+()]+$/;
             if (!phoneRegex.test(value)) return 'Nieprawidłowy format telefonu';
           }
         }
@@ -211,7 +227,42 @@ const ClientAddWizardNew: React.FC = () => {
   };
 
   // Obsługa GUS search
-  const handleGusSuccess = (data: any) => {
+  interface GusAddress {
+    location_street_name?: string;
+    location_house?: string;
+    location_flat?: string;
+    location_zip?: string;
+    location_city_name?: string;
+    location_state_name?: string;
+    location_postoffice?: string;
+    location_longitude?: number | null;
+    location_latitude?: number | null;
+  }
+
+  interface GusData {
+    lastname?: string;
+    name?: string;
+    ten?: string;
+    nip?: string;
+    regon?: string;
+    rbe?: string;
+    rbename?: string;
+    addresses?: GusAddress[];
+    location_street_name?: string;
+    address?: string;
+    location_house?: string;
+    location_flat?: string;
+    location_zip?: string;
+    location_city_name?: string;
+    location_state_name?: string;
+    location_postoffice?: string;
+    location_longitude?: number | null;
+    location_latitude?: number | null;
+    city?: string;
+    postal_code?: string;
+  }
+
+  const handleGusSuccess = (data: GusData | null) => {
     if (!data) return;
     
     console.log('[ClientAddWizardNew] GUS data received:', data);
@@ -414,12 +465,13 @@ const ClientAddWizardNew: React.FC = () => {
       
       alert('Klient dodany pomyślnie!');
       navigate(`/clients/${res.id}`);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      const errorMsg = err?.message || 'Błąd podczas dodawania klienta';
-      if (err?.details) {
-        setErrors(err.details);
-        alert(`Błędy walidacji:\n${Object.values(err.details).join('\n')}`);
+      const errorMsg = getApiErrorMessage(err) || 'Błąd podczas dodawania klienta';
+      const details = (err as ApiError).details;
+      if (details) {
+        setErrors(details);
+        alert(`Błędy walidacji:\n${Object.values(details).join('\n')}`);
       } else {
         alert(errorMsg);
       }
@@ -1825,4 +1877,3 @@ const ClientAddWizardNew: React.FC = () => {
 };
 
 export default ClientAddWizardNew;
-

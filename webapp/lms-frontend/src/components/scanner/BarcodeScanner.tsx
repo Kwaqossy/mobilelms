@@ -2,8 +2,8 @@ import { Html5QrcodeScanner } from "html5-qrcode";
 import React, { useEffect, useRef } from "react";
 
 interface ScannerProps {
-  onScan: (decodedText: string, decodedResult: any) => void;
-  onError?: (error: any) => void;
+  onScan: (decodedText: string, decodedResult: unknown) => void;
+  onError?: (error: unknown) => void;
 }
 
 const BarcodeScanner: React.FC<ScannerProps> = ({ onScan, onError }) => {
@@ -45,4 +45,3 @@ const BarcodeScanner: React.FC<ScannerProps> = ({ onScan, onError }) => {
 };
 
 export default BarcodeScanner;
-

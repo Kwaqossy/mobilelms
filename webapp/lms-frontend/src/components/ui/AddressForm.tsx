@@ -36,7 +36,7 @@ const AddressForm: React.FC<AddressFormProps> = ({
   showRemove = false,
   className = ''
 }) => {
-  const updateField = (field: keyof AddressData, value: any) => {
+  const updateField = (field: keyof AddressData, value: string | number | null) => {
     onChange({
       ...address,
       [field]: value,

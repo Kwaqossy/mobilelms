@@ -395,6 +395,7 @@ function handle_get_clients() {
 - **Indentacja:** 2 spacje
 - **Cudzysłowy:** Pojedyncze dla JSX, podwójne dla stringów
 - **Semicolons:** Tak (zgodnie z ESLint)
+- **Selecty:** Używaj klasy `.form-select` dla spójnego wyglądu i tła
 
 ```tsx
 // ✅ DOBRE
@@ -497,4 +498,3 @@ Przed commitem sprawdź:
 ---
 
 **Ostatnia aktualizacja:** 2025-01-27
-

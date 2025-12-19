@@ -6,7 +6,7 @@ import { api } from '../services/api';
 import StatsWidget from './dashboard/StatsWidget';
 import QuickActions from './dashboard/QuickActions';
 import UrgentTasks from './dashboard/UrgentTasks';
-import SearchBar from './dashboard/SearchBar';
+import GlobalSearch from './GlobalSearch';
 
 interface DashboardStats {
   tickets: {
@@ -58,7 +58,7 @@ const Dashboard: React.FC = () => {
         const user = JSON.parse(userData);
         setUserName(user.name || user.login || '');
       }
-    } catch (e) {
+    } catch {
       // Ignoruj błąd parsowania
     }
 
@@ -123,7 +123,9 @@ const Dashboard: React.FC = () => {
       </div>
 
       {/* Globalne wyszukiwanie */}
-      <SearchBar />
+      <div style={{ marginBottom: 'var(--spacing-4)' }}>
+        <GlobalSearch />
+      </div>
 
       {/* Quick Actions */}
       <QuickActions />
@@ -163,7 +165,7 @@ const Dashboard: React.FC = () => {
           />
           <StatsWidget
             value={stats.nodes.total}
-            label="Węzły"
+            label="Komputery"
             icon={FaServer}
             color="info"
             onClick={() => navigate('/nodes')}
@@ -200,7 +202,7 @@ const Dashboard: React.FC = () => {
                   {stats.nodes.online}
                 </div>
                 <div style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)' }}>
-                  Węzły online
+                  Komputery online
                 </div>
               </div>
               <div>
@@ -208,7 +210,7 @@ const Dashboard: React.FC = () => {
                   {stats.nodes.with_warning}
                 </div>
                 <div style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)' }}>
-                  Węzły z ostrzeżeniem
+                  Komputery z ostrzeżeniem
                 </div>
               </div>
               <div>
@@ -261,14 +263,14 @@ const Dashboard: React.FC = () => {
             <span style={{ marginRight: 'var(--spacing-2)' }}><FaTicketAlt /></span>
             Wszystkie zgłoszenia
           </Button>
-          <Button 
-            variant="primary" 
+          <Button
+            variant="primary"
             block
             onClick={() => navigate('/nodes')}
             style={{ padding: 'var(--spacing-4)' }}
           >
             <span style={{ marginRight: 'var(--spacing-2)' }}><FaServer /></span>
-            Wszystkie węzły
+            Wszystkie komputery
           </Button>
           <Button 
             variant="success" 

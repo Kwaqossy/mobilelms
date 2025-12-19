@@ -92,3 +92,5 @@ lms/phpcs2.xml
 lms/phpcs3.xml
 lms/composer.json
 lms/composer.lock
+smarty/
+.mcp/memory.jsonl

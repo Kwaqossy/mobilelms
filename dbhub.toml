@@ -1,0 +1,7 @@
+# DBHub configuration for LMS database
+# Limits query results to prevent token overload
+
+[[sources]]
+id = "default"
+dsn = "mysql://root:slawek123@localhost:3306/lms"
+max_rows = 500  # Limit SELECT queries to 500 rows max

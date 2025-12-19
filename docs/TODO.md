@@ -8,6 +8,21 @@
 
 ---
 
+## ✅ ZROBIONE (potwierdzone w kodzie)
+
+### Backend
+
+- [x] **Error handling** - `send_error()` używane w handlerach (`lms/api/index.php`)
+
+### Frontend
+
+- [x] **ErrorBoundary** - używany w `src/main.tsx`
+- [x] **Token refresh** - `useTokenRefresh` w `AppShell`
+- [x] **CollapsibleSection** - komponent istnieje i jest używany
+- [x] **AddressForm** - komponent istnieje i jest używany
+
+---
+
 ## 🔴 WYSOKI PRIORYTET
 
 ### Backend (PHP)
@@ -16,7 +31,7 @@
   - Problem: Brak możliwości wyszukiwania firm po NIP/REGON w aplikacji mobilnej
   - Rozwiązanie: Endpoint `/api/gus/search?type={ten|regon|rbe}&query={id}` wykorzystujący `Utils::getGusRegonData()`
   - Plik: `lms/api/index.php` - dodać routing i handler
-  - Status: Do zrobienia
+  - Status: **Częściowo** - jest `/api/gus/search` dla `type=ten` (NIP); brak `regon` i `rbe`
   - Zobacz: `docs/FORMS_DESIGN.md` - sekcja "Integracja z GUS API"
 
 - [ ] **Rozbudowa endpointu POST /api/clients** (🔴)
@@ -31,7 +46,7 @@
     - Flagi, grupy, dywizje
     - Pola opcjonalne (info, message, notes, documentmemo)
   - Plik: `lms/api/index.php` - `handle_create_client()`
-  - Status: Do zrobienia
+  - Status: **Częściowo** - obsługa wielu adresów/kontaktów, consents, flags, PIN, płatności już jest; wymaga weryfikacji pełnej zgodności pól
   - Zobacz: `docs/FORMS_DESIGN.md` - sekcja "Szczegółowa Lista Pól"
 
 - [ ] **Walidacja zgodna z LMS** (🔴)
@@ -43,7 +58,7 @@
     - Walidacja email, telefon
     - Sprawdzenie konfiguracji `customers.natural_person_required_properties` i `customers.legal_person_required_properties`
   - Plik: `lms/api/index.php` - `handle_create_client()`
-  - Status: Do zrobienia
+  - Status: **Częściowo** - istnieje `validate_customer_data()`; zakres do potwierdzenia względem LMS
 
 - [ ] **Refaktoryzacja inicjalizacji DB/Auth** (🔴)
   - Problem: Inicjalizacja w każdym handlerze jest redundantna
@@ -55,19 +70,13 @@
   - Problem: Brak centralnej walidacji
   - Rozwiązanie: Helper functions dla walidacji (email, phone, etc.)
   - Plik: `lms/api/index.php` lub nowy `lms/api/validators.php`
-  - Status: Do zrobienia
-
-- [ ] **Error handling** (🔴)
-  - Problem: Różne formaty błędów
-  - Rozwiązanie: Standardowa funkcja `send_error($code, $message)`
-  - Plik: `lms/api/index.php`
-  - Status: Częściowo (mamy try-catch, ale formaty różne)
+  - Status: **Częściowo** - walidacja istnieje w `validate_customer_data()`; brak wydzielonych helperów
 
 - [ ] **JWT secret key** (🔴)
   - Problem: Hardcoded w kodzie
   - Rozwiązanie: Przenieś do config (`/etc/lms/lms.ini`) lub env
   - Plik: `lms/api/index.php` linia 19
-  - Status: **KRYTYCZNE - DO NAPRAWY**
+  - Status: **Częściowo** - odczyt z configu jest, ale istnieje fallback na domyślny klucz
 
 ### Frontend (React)
 
@@ -84,27 +93,15 @@
     8. Informacje dodatkowe (opcjonalne)
     9. Podsumowanie
   - Plik: `src/components/clients/ClientAddWizard.tsx`
-  - Status: Do zrobienia
+  - Status: **W trakcie** - istnieje `ClientAddWizardNew` i jest podłączony w routerze
   - Zobacz: `docs/FORMS_DESIGN.md` - pełna dokumentacja
-
-- [ ] **Komponent CollapsibleSection** (🔴)
-  - Problem: Potrzebujemy sekcji zwijanych/rozwijanych dla rzadko używanych pól
-  - Rozwiązanie: Komponent z animacją, ikoną wskaźnika
-  - Plik: Nowy `src/components/ui/CollapsibleSection.tsx`
-  - Status: Do zrobienia
 
 - [ ] **Komponent GusSearchButton** (🔴)
   - Problem: Brak integracji z GUS API w formularzu
   - Rozwiązanie: Przycisk obok pól NIP/REGON/RBE, wywołuje API, auto-wypełnia formularz
   - Plik: Nowy `src/components/clients/GusSearchButton.tsx`
-  - Status: Do zrobienia
+  - Status: **Częściowo** - komponent istnieje; w formularzu używany jest `GusSearchInput`
   - Zobacz: `docs/FORMS_DESIGN.md` - sekcja "Integracja z GUS API"
-
-- [ ] **Komponent AddressForm** (🔴)
-  - Problem: Potrzebujemy komponentu do zarządzania adresami zgodnego z LMS
-  - Rozwiązanie: Komponent z wszystkimi polami adresu, przyciskiem GPS, walidacją
-  - Plik: Nowy `src/components/clients/AddressForm.tsx`
-  - Status: Do zrobienia
 
 - [ ] **Komponent ContactsForm** (🟡)
   - Problem: Potrzebujemy zarządzania wieloma kontaktami
@@ -116,18 +113,6 @@
   - Problem: Potrzebujemy zarządzania zgodami
   - Rozwiązanie: Lista zgód z radio buttons (Brak/Zgoda/Brak zgody)
   - Plik: Nowy `src/components/clients/ConsentsForm.tsx`
-  - Status: Do zrobienia
-
-- [ ] **Error boundaries** (🔴)
-  - Problem: Błędy w komponentach crashują całą app
-  - Rozwiązanie: `<ErrorBoundary>` wrapper
-  - Plik: Nowy `src/components/ErrorBoundary.tsx`
-  - Status: Do zrobienia
-
-- [ ] **Token refresh** (🔴)
-  - Problem: Token wygasa po 1h, użytkownik musi się logować ponownie
-  - Rozwiązanie: Auto-refresh token przed wygaśnięciem
-  - Plik: `src/services/api.ts`
   - Status: Do zrobienia
 
 - [ ] **Offline detection** (🟡)
@@ -164,7 +149,7 @@
   - Problem: Brak logów API calls (poza SYSLOG)
   - Rozwiązanie: Log do pliku `/var/log/lms/api.log`
   - Plik: `lms/api/index.php`
-  - Status: Do zrobienia
+  - Status: **Częściowo** - `api_log()` zapisuje do `/var/log/apache2/php_errors.log` (brak dedykowanego `/var/log/lms/api.log`)
 
 ### Frontend
 
@@ -178,13 +163,13 @@
   - Problem: Podczas ładowania pokazuje się spinner, lepiej skeleton
   - Rozwiązanie: Komponenty skeleton dla list
   - Plik: Nowy `src/components/ui/Skeleton.tsx`
-  - Status: Do zrobienia
+  - Status: **Częściowo** - istnieje `SkeletonLoader.tsx`, brak użycia w listach
 
 - [ ] **Integracja skanera z formularzami** (🟡)
   - Problem: Skaner jest, ale nie auto-wypełnia formularzy
   - Rozwiązanie: Callback z wynikiem skanowania → wypełnienie pola
   - Pliki: `src/components/scanner/BarcodeScanner.tsx`, `src/components/nodes/NodeDetail.tsx`
-  - Status: Do zrobienia
+  - Status: **Częściowo** - skaner wypełnia MAC w `NodeDetail` i `MacAddressInput`
   - Uwaga: Można użyć skanera do skanowania NIP/REGON z dokumentów i automatycznego wyszukiwania w GUS
 
 - [ ] **Walidacja formularza po stronie klienta** (🟡)
@@ -197,7 +182,7 @@
   - Problem: Przycisk "Pokaż na mapie" tylko w aplikacji
   - Rozwiązanie: Deep link `geo:lat,lon` lub `https://maps.google.com/?q=lat,lon`
   - Plik: `src/components/maps/MapView.tsx`
-  - Status: Do zrobienia
+  - Status: **Częściowo** - link do Google Maps jest w `NodeDetail`, brak w `MapView`
 
 - [ ] **Ciemny motyw (opcjonalny)** (🟢)
   - Problem: Brak możliwości ręcznego przełączenia
@@ -296,7 +281,7 @@
   - Problem: Gdy token wygasa, użytkownik widzi 401, ale nie jest przekierowany do logowania
   - Rozwiązanie: Interceptor w `api.ts` → redirect do `/login`
   - Plik: `src/services/api.ts`
-  - Status: Do naprawy
+  - Status: **Częściowo** - `useTokenRefresh` przekierowuje na `/login`, brak globalnego interceptora 401
 
 - [ ] **GPS permissions** (🟡)
   - Problem: Brak informacji jeśli użytkownik odmówi dostępu do GPS
@@ -376,6 +361,5 @@
 
 ---
 
-**Ostatnia aktualizacja:** 2025-01-27  
+**Ostatnia aktualizacja:** 2025-12-19  
 **Następny przegląd:** 2025-02-01
-

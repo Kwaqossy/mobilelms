@@ -6,7 +6,7 @@ import { api } from '../../services/api';
 export interface GusSearchButtonProps {
   type: 'ten' | 'regon' | 'rbe';
   query: string;
-  onSuccess: (data: any) => void;
+  onSuccess: (data: Record<string, unknown>) => void;
   onError?: (error: string) => void;
   disabled?: boolean;
   className?: string;
@@ -40,8 +40,8 @@ const GusSearchButton: React.FC<GusSearchButtonProps> = ({
       } else {
         onError?.('Nie znaleziono danych w bazie GUS');
       }
-    } catch (error: any) {
-      const errorMessage = error?.message || 'Błąd podczas wyszukiwania w GUS';
+    } catch (error: unknown) {
+      const errorMessage = error instanceof Error ? error.message : 'Błąd podczas wyszukiwania w GUS';
       onError?.(errorMessage);
     } finally {
       setLoading(false);

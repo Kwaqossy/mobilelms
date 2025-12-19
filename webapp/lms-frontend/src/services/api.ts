@@ -1,6 +1,25 @@
 // API URL - backend jest na lms.kobas.pl, frontend na mobilelms.kobas.pl
 const API_URL = import.meta.env.VITE_API_URL || 'https://lms.kobas.pl/api';
 
+type QueryParams = Record<string, string | number | boolean | undefined>;
+type Payload = Record<string, unknown>;
+
+interface LoginCredentials {
+  username: string;
+  password: string;
+}
+
+const toSearchParams = (params: QueryParams) => {
+  const search = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value === undefined) {
+      return;
+    }
+    search.set(key, String(value));
+  });
+  return search;
+};
+
 const getHeaders = () => {
   const token = localStorage.getItem('jwt_token');
   console.log('getHeaders - token exists:', !!token, 'token length:', token?.length);
@@ -18,9 +37,43 @@ const getHeaders = () => {
   return headers;
 };
 
+const refreshTokenFromStorage = async (): Promise<string | null> => {
+  const userCredentials = localStorage.getItem('user_credentials');
+  if (!userCredentials) {
+    return null;
+  }
+
+  const { username, password } = JSON.parse(userCredentials) as LoginCredentials;
+  const data = await api.login({ username, password });
+  if (data?.token) {
+    localStorage.setItem('jwt_token', data.token);
+    return data.token;
+  }
+  return null;
+};
+
+const fetchWithAuth = async (url: string, init: RequestInit) => {
+  let response = await fetch(url, init);
+  if (response.status !== 401) {
+    return response;
+  }
+
+  const refreshed = await refreshTokenFromStorage();
+  if (!refreshed) {
+    localStorage.removeItem('jwt_token');
+    localStorage.removeItem('user_credentials');
+    window.location.href = '/login';
+    return response;
+  }
+
+  const headers = getHeaders();
+  response = await fetch(url, { ...init, headers });
+  return response;
+};
+
 export const api = {
   // Auth
-  login: async (credentials: any) => {
+  login: async (credentials: LoginCredentials) => {
     try {
       const res = await fetch(`${API_URL}/login`, {
         method: 'POST',
@@ -41,7 +94,7 @@ export const api = {
       let data;
       try {
         data = JSON.parse(text);
-      } catch (e) {
+      } catch {
         throw new Error(`Invalid JSON response: ${text.substring(0, 100)}`);
       }
       
@@ -51,9 +104,9 @@ export const api = {
       }
       
       return data;
-    } catch (error: any) {
+    } catch (error: unknown) {
       // Lepsze logowanie błędów sieciowych
-      if (error.name === 'TypeError' && error.message.includes('fetch')) {
+      if (error instanceof Error && error.name === 'TypeError' && error.message.includes('fetch')) {
         console.error('Network error:', error);
         throw new Error(`Nie można połączyć się z serwerem. Sprawdź połączenie internetowe i czy serwer ${API_URL} jest dostępny.`);
       }
@@ -62,9 +115,9 @@ export const api = {
   },
 
   // Clients
-  getClients: async (params: any = {}) => {
-    const query = new URLSearchParams(params).toString();
-    const res = await fetch(`${API_URL}/clients?${query}`, { 
+  getClients: async (params: QueryParams = {}) => {
+    const query = toSearchParams(params).toString();
+    const res = await fetchWithAuth(`${API_URL}/clients?${query}`, {
       headers: getHeaders(),
       credentials: 'include'
     });
@@ -82,15 +135,15 @@ export const api = {
     return res.json();
   },
   getClient: async (id: number | string) => {
-    const res = await fetch(`${API_URL}/clients/${id}`, { 
+    const res = await fetchWithAuth(`${API_URL}/clients/${id}`, {
       headers: getHeaders(),
       credentials: 'include'
     });
     if (!res.ok) throw new Error('Failed to fetch client');
     return res.json();
   },
-  createClient: async (data: any) => {
-    const res = await fetch(`${API_URL}/clients`, {
+  createClient: async (data: Payload) => {
+    const res = await fetchWithAuth(`${API_URL}/clients`, {
       method: 'POST',
       headers: getHeaders(),
       body: JSON.stringify(data),
@@ -112,18 +165,36 @@ export const api = {
 
   // Networks
   getNetworks: async () => {
-    const res = await fetch(`${API_URL}/networks`, { 
+    const res = await fetchWithAuth(`${API_URL}/networks`, {
       headers: getHeaders(),
       credentials: 'include'
     });
     if (!res.ok) throw new Error('Failed to fetch networks');
     return res.json();
   },
+  getFirstFreeIp: async (networkId: number | string) => {
+    const res = await fetchWithAuth(`${API_URL}/networks/${networkId}/first-free-ip`, {
+      headers: getHeaders(),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to fetch first free IP');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(res.status === 401 ? 'Unauthorized' : 'Failed to fetch first free IP');
+        }
+        throw e;
+      }
+    }
+    return res.json();
+  },
 
   // Tickets
-  getTickets: async (params: any = {}) => {
-    const query = new URLSearchParams(params).toString();
-    const res = await fetch(`${API_URL}/tickets?${query}`, { 
+  getTickets: async (params: QueryParams = {}) => {
+    const query = toSearchParams(params).toString();
+    const res = await fetchWithAuth(`${API_URL}/tickets?${query}`, {
       headers: getHeaders(),
       credentials: 'include'
     });
@@ -131,7 +202,7 @@ export const api = {
     return res.json();
   },
   getTicket: async (id: number | string) => {
-    const res = await fetch(`${API_URL}/tickets/${id}`, { 
+    const res = await fetchWithAuth(`${API_URL}/tickets/${id}`, {
       headers: getHeaders(),
       credentials: 'include'
     });
@@ -139,7 +210,7 @@ export const api = {
     return res.json();
   },
   updateTicketStatus: async (id: number | string, status: number) => {
-    const res = await fetch(`${API_URL}/tickets/${id}/status`, {
+    const res = await fetchWithAuth(`${API_URL}/tickets/${id}/status`, {
       method: 'PATCH',
       headers: getHeaders(),
       body: JSON.stringify({ status }),
@@ -151,7 +222,7 @@ export const api = {
 
   // Queues
   getQueues: async () => {
-    const res = await fetch(`${API_URL}/queues`, { 
+    const res = await fetchWithAuth(`${API_URL}/queues`, {
       headers: getHeaders(),
       credentials: 'include'
     });
@@ -160,9 +231,9 @@ export const api = {
   },
 
   // Nodes
-  getNodes: async (params: any = {}) => {
-    const query = new URLSearchParams(params).toString();
-    const res = await fetch(`${API_URL}/nodes?${query}`, { 
+  getNodes: async (params: QueryParams = {}) => {
+    const query = toSearchParams(params).toString();
+    const res = await fetchWithAuth(`${API_URL}/nodes?${query}`, {
       headers: getHeaders(),
       credentials: 'include'
     });
@@ -170,15 +241,25 @@ export const api = {
     return res.json();
   },
   getNode: async (id: number | string) => {
-    const res = await fetch(`${API_URL}/nodes/${id}`, { 
+    const res = await fetchWithAuth(`${API_URL}/nodes/${id}`, {
       headers: getHeaders(),
       credentials: 'include'
     });
-    if (!res.ok) throw new Error('Failed to fetch node');
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to fetch node');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(res.status === 401 ? 'Unauthorized' : 'Failed to fetch node');
+        }
+        throw e;
+      }
+    }
     return res.json();
   },
-  updateNode: async (id: number | string, data: any) => {
-    const res = await fetch(`${API_URL}/nodes/${id}`, {
+  updateNode: async (id: number | string, data: Payload) => {
+    const res = await fetchWithAuth(`${API_URL}/nodes/${id}`, {
       method: 'PATCH',
       headers: getHeaders(),
       body: JSON.stringify(data),
@@ -187,8 +268,8 @@ export const api = {
     if (!res.ok) throw new Error('Failed to update node');
     return res.json();
   },
-  createNode: async (clientId: number | string, data: any) => {
-    const res = await fetch(`${API_URL}/clients/${clientId}/nodes`, {
+  createNode: async (clientId: number | string, data: Payload) => {
+    const res = await fetchWithAuth(`${API_URL}/clients/${clientId}/nodes`, {
       method: 'POST',
       headers: getHeaders(),
       body: JSON.stringify(data),
@@ -207,10 +288,69 @@ export const api = {
     }
     return res.json();
   },
+  deleteNode: async (id: number | string) => {
+    const res = await fetchWithAuth(`${API_URL}/nodes/${id}`, {
+      method: 'DELETE',
+      headers: getHeaders(),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to delete node');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(`Failed to delete node: ${res.status} ${res.statusText}`);
+        }
+        throw e;
+      }
+    }
+    return res.json();
+  },
+  toggleNodeAccess: async (id: number | string, access?: 0 | 1) => {
+    const res = await fetchWithAuth(`${API_URL}/nodes/${id}/access`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: access !== undefined ? JSON.stringify({ access }) : undefined,
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to toggle node access');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(`Failed to toggle node access: ${res.status} ${res.statusText}`);
+        }
+        throw e;
+      }
+    }
+    return res.json();
+  },
+  toggleNodeWarning: async (id: number | string, warning?: 0 | 1) => {
+    const res = await fetchWithAuth(`${API_URL}/nodes/${id}/warning`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: warning !== undefined ? JSON.stringify({ warning }) : undefined,
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to toggle node warning');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(`Failed to toggle node warning: ${res.status} ${res.statusText}`);
+        }
+        throw e;
+      }
+    }
+    return res.json();
+  },
 
   // Dashboard
   getDashboardStats: async () => {
-    const res = await fetch(`${API_URL}/dashboard/stats`, { 
+    const res = await fetchWithAuth(`${API_URL}/dashboard/stats`, {
       headers: getHeaders(),
       credentials: 'include'
     });
@@ -230,7 +370,7 @@ export const api = {
 
   // GUS API
   searchGus: async (type: 'ten' | 'regon' | 'rbe', query: string) => {
-    const res = await fetch(`${API_URL}/gus/search?type=${type}&query=${encodeURIComponent(query)}`, { 
+    const res = await fetchWithAuth(`${API_URL}/gus/search?type=${type}&query=${encodeURIComponent(query)}`, {
       headers: getHeaders(),
       credentials: 'include'
     });
@@ -241,6 +381,33 @@ export const api = {
       } catch (e) {
         if (e instanceof Error && e.message.includes('JSON')) {
           throw new Error(res.status === 401 ? 'Unauthorized' : 'Failed to search GUS');
+        }
+        throw e;
+      }
+    }
+    return res.json();
+  },
+
+  // Global Search
+  globalSearch: async (query: string, types?: ('customer' | 'node' | 'ticket')[], limit?: number) => {
+    const params = new URLSearchParams({ q: query });
+    if (types && types.length > 0) {
+      params.append('types', types.join(','));
+    }
+    if (limit) {
+      params.append('limit', limit.toString());
+    }
+    const res = await fetchWithAuth(`${API_URL}/search?${params}`, {
+      headers: getHeaders(),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to search');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(res.status === 401 ? 'Unauthorized' : 'Failed to search');
         }
         throw e;
       }

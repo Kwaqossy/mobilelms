@@ -8,7 +8,7 @@ export interface GusSearchInputProps {
   type: 'ten' | 'regon' | 'rbe';
   value: string;
   onChange: (value: string) => void;
-  onSuccess: (data: any) => void;
+  onSuccess: (data: Record<string, unknown>) => void;
   onError?: (error: string) => void;
   placeholder?: string;
   label?: string;
@@ -105,11 +105,13 @@ const GusSearchInput: React.FC<GusSearchInputProps> = ({
         setStatusMessage(msg);
         onError?.(msg);
       }
-    } catch (error: any) {
-      const errorMessage = error?.message || 'Błąd podczas wyszukiwania w GUS';
+    } catch (error: unknown) {
+      const errorMessage = error instanceof Error ? error.message : 'Błąd podczas wyszukiwania w GUS';
       console.error(`[GusSearchInput] ERROR:`, error);
       console.error(`[GusSearchInput] Error message:`, errorMessage);
-      console.error(`[GusSearchInput] Error stack:`, error?.stack);
+      if (error instanceof Error) {
+        console.error(`[GusSearchInput] Error stack:`, error.stack);
+      }
       
       // Lepsze komunikaty błędów
       let userMessage = errorMessage;

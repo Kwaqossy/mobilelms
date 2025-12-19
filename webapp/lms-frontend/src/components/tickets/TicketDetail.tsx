@@ -46,7 +46,7 @@ const TicketDetail: React.FC = () => {
       try {
           await api.updateTicketStatus(ticket.ticketid, newState);
           setTicket({ ...ticket, state: newState });
-      } catch (err) {
+      } catch {
           alert('Błąd zmiany statusu');
       } finally {
           setUpdating(false);
@@ -108,4 +108,3 @@ const TicketDetail: React.FC = () => {
 };
 
 export default TicketDetail;
-

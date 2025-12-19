@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FaExclamationTriangle, FaClock, FaServer } from 'react-icons/fa';
 import { Card, CardBody, Badge } from '../ui';
@@ -19,13 +19,20 @@ interface UrgentTasksProps {
 
 const UrgentTasks: React.FC<UrgentTasksProps> = ({ tasks }) => {
   const navigate = useNavigate();
+  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      setNow(Math.floor(Date.now() / 1000));
+    }, 60000);
+    return () => clearInterval(id);
+  }, []);
 
   if (tasks.length === 0) {
     return null;
   }
 
   const formatDeadline = (deadline: number) => {
-    const now = Math.floor(Date.now() / 1000);
     const diff = deadline - now;
     
     if (diff < 0) {
@@ -135,6 +142,5 @@ const UrgentTasks: React.FC<UrgentTasksProps> = ({ tasks }) => {
 };
 
 export default UrgentTasks;
-
 
 
