@@ -151,6 +151,24 @@ const NodeList: React.FC = () => {
                 const onlineStatus = getOnlineStatus(node.lastonline);
                 const isConnected = node.access === 1;
                 const hasWarning = node.warning === 1;
+                const chipStyle = {
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '6px 8px',
+                  borderRadius: '8px',
+                  backgroundColor: 'var(--color-surface-variant)',
+                  color: 'var(--color-text-primary)',
+                  fontFamily: 'monospace',
+                  fontSize: 'var(--font-size-sm)',
+                } as const;
+                const labelStyle = {
+                  textTransform: 'uppercase',
+                  fontSize: '10px',
+                  letterSpacing: '0.04em',
+                  color: 'var(--color-text-secondary)',
+                  fontFamily: 'inherit',
+                } as const;
 
                 return (
                   <Link
@@ -233,8 +251,8 @@ const NodeList: React.FC = () => {
                               gap: 'var(--spacing-2)'
                             }}>
                               <FaNetworkWired />
-                              <span>IP: {node.ipaddr}</span>
-                              <span style={{ color: 'var(--color-border)' }}>|</span>
+                              <span style={{ ...labelStyle, marginTop: '2px' }}>Adres IP</span>
+                              <span style={chipStyle}>{node.ipaddr || '-'}</span>
                               <span style={{
                                 fontSize: '8px',
                                 color: onlineStatus === 'online' ? '#22c55e' : '#94a3b8',
@@ -248,10 +266,14 @@ const NodeList: React.FC = () => {
                                 fontSize: 'var(--font-size-sm)',
                                 color: 'var(--color-text-secondary)',
                                 marginBottom: 'var(--spacing-1)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 'var(--spacing-2)'
                               }}>
-                                MAC: {node.mac}
+                                <span style={{ ...labelStyle, marginTop: '2px' }}>MAC</span>
+                                <span style={chipStyle}>{node.mac}</span>
                                 {node.macs && node.macs.length > 1 && (
-                                  <span style={{ marginLeft: 'var(--spacing-1)', color: 'var(--color-text-tertiary)' }}>
+                                  <span style={{ color: 'var(--color-text-tertiary)', fontSize: 'var(--font-size-xs)' }}>
                                     (+{node.macs.length - 1})
                                   </span>
                                 )}
@@ -314,6 +336,7 @@ const NodeList: React.FC = () => {
                                   transition: 'all 0.2s ease',
                                 }}
                                 title={isConnected ? 'Odłącz' : 'Podłącz'}
+                                aria-label={isConnected ? 'Odłącz komputer' : 'Podłącz komputer'}
                               >
                                 <FaPlug />
                               </button>
@@ -338,6 +361,7 @@ const NodeList: React.FC = () => {
                                   transition: 'all 0.2s ease',
                                 }}
                                 title={hasWarning ? 'Wyłącz Notice' : 'Włącz Notice'}
+                                aria-label={hasWarning ? 'Wyłącz notice' : 'Włącz notice'}
                               >
                                 <FaBell />
                               </button>

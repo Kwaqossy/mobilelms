@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
+import { Card, CardHeader, CardBody, Input, Button } from './ui';
+import { FaSignInAlt } from 'react-icons/fa';
 
 const Login: React.FC = () => {
   const [username, setUsername] = useState<string>('');
@@ -41,44 +43,54 @@ const Login: React.FC = () => {
   };
 
   return (
-    <div className="container mt-5">
-      <div className="row justify-content-center">
-        <div className="col-md-6">
-          <div className="card">
-            <div className="card-header">Logowanie</div>
-            <div className="card-body">
-              {error && <div className="alert alert-danger">{error}</div>}
-              <form onSubmit={handleSubmit}>
-                <div className="mb-3">
-                  <label htmlFor="usernameInput" className="form-label">Nazwa użytkownika</label>
-                  <input
-                    type="text"
-                    className="form-control"
-                    id="usernameInput"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    required
-                    disabled={loading}
-                  />
-                </div>
-                <div className="mb-3">
-                  <label htmlFor="passwordInput" className="form-label">Hasło</label>
-                  <input
-                    type="password"
-                    className="form-control"
-                    id="passwordInput"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                    disabled={loading}
-                  />
-                </div>
-                <button type="submit" className="btn btn-primary" disabled={loading}>
-                  {loading ? 'Logowanie...' : 'Zaloguj'}
-                </button>
-              </form>
-            </div>
-          </div>
+    <div className="container" style={{ marginTop: 'var(--spacing-8)' }}>
+      <div style={{ maxWidth: '400px', margin: '0 auto' }}>
+        <div style={{ textAlign: 'center', marginBottom: 'var(--spacing-6)' }}>
+          <h1 style={{ fontSize: 'var(--font-size-2xl)', fontWeight: 'bold', color: 'var(--color-primary)' }}>LMS Mobile</h1>
+          <p style={{ color: 'var(--color-text-secondary)' }}>Zaloguj się do systemu</p>
+        </div>
+
+        <Card>
+          <CardHeader>
+            <h3 style={{ margin: 0, fontSize: 'var(--font-size-lg)', display: 'flex', alignItems: 'center', gap: 'var(--spacing-2)' }}>
+              <FaSignInAlt /> Logowanie
+            </h3>
+          </CardHeader>
+          <CardBody>
+            {error && <div className="alert alert-error" style={{ marginBottom: '1.5rem' }}>{error}</div>}
+
+            <form onSubmit={handleSubmit} style={{ display: 'grid', gap: '1.5rem' }}>
+              <Input
+                label="Nazwa użytkownika"
+                id="usernameInput"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                required
+                disabled={loading}
+                autoFocus
+                placeholder="Wpisz login"
+              />
+
+              <Input
+                label="Hasło"
+                type="password"
+                id="passwordInput"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                disabled={loading}
+                placeholder="Wpisz hasło"
+              />
+
+              <Button type="submit" variant="primary" block disabled={loading} style={{ marginTop: '0.5rem' }}>
+                {loading ? 'Logowanie...' : 'Zaloguj się'}
+              </Button>
+            </form>
+          </CardBody>
+        </Card>
+
+        <div style={{ textAlign: 'center', marginTop: 'var(--spacing-4)', fontSize: 'var(--font-size-sm)', color: 'var(--color-text-tertiary)' }}>
+          &copy; 2024 LAN Management System
         </div>
       </div>
     </div>

@@ -189,6 +189,7 @@ import { Input } from './components/ui';
 Wszystkie pola formularzy (edycja klienta, węzła) powinny stosować ujednolicony styl:
 
 ```tsx
+```tsx
 <label style={{ 
   display: 'block', 
   marginBottom: '0.5rem', 
@@ -202,11 +203,36 @@ Wszystkie pola formularzy (edycja klienta, węzła) powinny stosować ujednolico
 </label>
 <Input 
   style={{ 
-    backgroundColor: 'var(--color-surface-variant)', 
-    border: '1px solid var(--color-border)' 
+    backgroundColor: 'var(--color-bg-input)', 
+    border: '1px solid var(--color-border)',
+    color: 'var(--color-text-primary)'
   }} 
 />
 ```
+
+### Form Components Rules
+
+Wszystkie formularze MUSZĄ przestrzegać następujących reguł:
+
+1. **Etykiety (Labels)**
+   - Zawsze Uppercase
+   - Font size: `0.75rem` (xs)
+   - Font weight: `600` (semibold)
+   - Color: `var(--color-text-secondary)` (nie używać czystego czarnego/białego)
+   - Letter spacing: `0.04em`
+
+2. **Inputs & Selects**
+   - Background: `var(--color-bg-input)` (musi być zdefiniowane dla light/dark)
+   - Border: `var(--color-border)`
+   - Text: `var(--color-text-primary)`
+   - Padding: `0.75rem` (spacing-3) - wygodne dla dotyku
+   - Radius: `8px` (rounded-base)
+
+3. **Dark Mode dla Formularzy**
+   - **Krytyczne:** Tło inputów NIE MOŻE być białe `#ffffff` w trybie ciemnym.
+   - Użyj `var(--color-surface-variant)` lub dedykowanego `var(--color-bg-input)`.
+   - Selecty muszą mieć zdefiniowany `color` i `background-color`, inaczej przeglądarka wymusi systemowe (często białe).  
+
 
 ## 🗺️ Layout
 

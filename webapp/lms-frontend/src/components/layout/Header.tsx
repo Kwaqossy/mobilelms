@@ -1,18 +1,20 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FaSignOutAlt, FaUser, FaSearch, FaTimes } from 'react-icons/fa';
+import { FaSignOutAlt, FaUser, FaSearch, FaTimes, FaSun, FaMoon } from 'react-icons/fa';
+import { useTheme } from '../../context/ThemeContext';
 import GlobalSearch from '../GlobalSearch';
 
 const Header: React.FC = () => {
   const navigate = useNavigate();
   const [showSearch, setShowSearch] = useState(false);
+  const { resolvedTheme, setTheme } = useTheme();
 
   const handleLogout = () => {
     // Usuń token i dane użytkownika z localStorage
     localStorage.removeItem('jwt_token');
     localStorage.removeItem('user_data');
     localStorage.removeItem('user_credentials');
-    
+
     // Przekieruj do strony logowania
     navigate('/login');
   };
@@ -20,7 +22,7 @@ const Header: React.FC = () => {
   // Pobierz dane użytkownika z localStorage
   const userData = localStorage.getItem('user_data');
   let userName = 'Użytkownik';
-  
+
   if (userData) {
     try {
       const user = JSON.parse(userData);
@@ -41,6 +43,24 @@ const Header: React.FC = () => {
             <span className="app-header-user-name">{userName}</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-2)' }}>
+            <button
+              className="btn btn-ghost btn-sm"
+              onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+              title={resolvedTheme === 'dark' ? "Zmień na tryb jasny" : "Zmień na tryb ciemny"}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: '40px',
+                height: '40px',
+                padding: 0,
+                borderRadius: 'var(--border-radius-full)',
+                minWidth: 'auto',
+                color: 'var(--color-primary)'
+              }}
+            >
+              {resolvedTheme === 'dark' ? <FaSun /> : <FaMoon />}
+            </button>
             <button
               className="btn btn-ghost btn-sm"
               onClick={() => setShowSearch(true)}

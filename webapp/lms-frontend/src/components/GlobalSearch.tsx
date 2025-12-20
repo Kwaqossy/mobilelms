@@ -342,6 +342,25 @@ const GlobalSearch: React.FC<GlobalSearchProps> = ({
               {results.nodes.map((node) => {
                 currentIndex++;
                 const itemIndex = currentIndex;
+                const chipStyle = {
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '4px 8px',
+                  borderRadius: '8px',
+                  backgroundColor: 'var(--color-surface-variant)',
+                  color: 'var(--color-text-primary)',
+                  fontFamily: 'monospace',
+                  fontSize: 'var(--font-size-sm)',
+                  marginRight: '8px',
+                } as const;
+                const labelStyle = {
+                  textTransform: 'uppercase',
+                  fontSize: '10px',
+                  letterSpacing: '0.04em',
+                  color: 'var(--color-text-secondary)',
+                  fontFamily: 'inherit',
+                } as const;
                 return (
                   <div
                     key={`node-${node.id}`}
@@ -368,7 +387,16 @@ const GlobalSearch: React.FC<GlobalSearchProps> = ({
                       color: 'var(--color-text-secondary)',
                       marginTop: '2px',
                     }}>
-                      {node.description || `IP: ${node.ipaddr ?? '-'} • MAC: ${node.mac ?? '-'}`}
+                      {node.description ? (
+                        node.description
+                      ) : (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+                          <span style={labelStyle}>IP</span>
+                          <span style={chipStyle}>{node.ipaddr ?? '-'}</span>
+                          <span style={labelStyle}>MAC</span>
+                          <span style={chipStyle}>{node.mac ?? '-'}</span>
+                        </div>
+                      )}
                     </div>
                     {node.owner && !node.description && (
                       <div style={{

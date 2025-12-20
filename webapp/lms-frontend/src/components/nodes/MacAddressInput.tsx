@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { FaCamera, FaTrash, FaTimes } from 'react-icons/fa';
-import { Button } from '../ui';
+import { Button, Input } from '../ui';
 import BarcodeScanner from '../scanner/BarcodeScanner';
 import { formatMACAddress, validateMACAddress } from '../../utils/nodeValidation';
 
@@ -25,7 +25,6 @@ const MacAddressInput: React.FC<MacAddressInputProps> = ({
 }) => {
   const [showScanner, setShowScanner] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isFocused, setIsFocused] = useState(false);
 
   const handleChange = (newValue: string) => {
     // Format MAC address as user types
@@ -39,7 +38,6 @@ const MacAddressInput: React.FC<MacAddressInputProps> = ({
   };
 
   const handleBlur = () => {
-    setIsFocused(false);
     // Validate on blur if value is not empty
     if (value.trim()) {
       const validation = validateMACAddress(value);
@@ -73,29 +71,16 @@ const MacAddressInput: React.FC<MacAddressInputProps> = ({
         alignItems: 'flex-start'
       }}>
         <div style={{ flex: 1 }}>
-          <input
-            type="text"
+          <Input
             value={value}
             onChange={(e) => handleChange(e.target.value)}
-            onFocus={() => setIsFocused(true)}
             onBlur={handleBlur}
             disabled={disabled}
             autoFocus={autoFocus}
             placeholder={placeholder}
             maxLength={17}
-            style={{
-              width: '100%',
-              padding: 'var(--spacing-3)',
-              borderRadius: 'var(--radius-md)',
-              border: `1px solid ${error ? 'var(--color-error)' : isFocused ? 'var(--color-primary)' : 'var(--color-border)'}`,
-              backgroundColor: disabled ? 'var(--color-bg-secondary)' : 'var(--color-bg-primary)',
-              color: 'var(--color-text-primary)',
-              fontSize: 'var(--font-size-base)',
-              fontFamily: 'var(--font-family-mono)',
-              outline: 'none',
-              transition: 'border-color var(--transition-fast)',
-              minHeight: 'var(--touch-target-min)'
-            }}
+            error={error || undefined}
+            style={{ fontFamily: 'var(--font-family-mono)' }}
           />
         </div>
 
@@ -111,7 +96,12 @@ const MacAddressInput: React.FC<MacAddressInputProps> = ({
             padding: 'var(--spacing-2)',
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'center'
+            justifyContent: 'center',
+            // Button needs to align with the input field, which might have a label/wrapper
+            // Input component has no label here, but has padding.
+            // Let's adjust margin if needed, or trust flex alignment.
+            // MacAddressInput used to have marginTop: 1px.
+            marginTop: '1px'
           }}
         >
           <FaCamera size={18} />
@@ -131,24 +121,14 @@ const MacAddressInput: React.FC<MacAddressInputProps> = ({
               color: 'var(--color-error)',
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'center'
+              justifyContent: 'center',
+              marginTop: '1px'
             }}
           >
             <FaTrash size={18} />
           </Button>
         )}
       </div>
-
-      {error && (
-        <div style={{
-          color: 'var(--color-error)',
-          fontSize: 'var(--font-size-sm)',
-          marginTop: 'var(--spacing-1)',
-          paddingLeft: 'var(--spacing-1)'
-        }}>
-          {error}
-        </div>
-      )}
 
       {/* Scanner Modal */}
       {showScanner && (
@@ -227,7 +207,8 @@ const MacAddressInput: React.FC<MacAddressInputProps> = ({
                 fontSize: 'var(--font-size-sm)',
                 color: 'var(--color-text-secondary)',
                 textAlign: 'center'
-              }}>
+              }}
+              >
                 Zeskanuj kod kreskowy lub QR kod zawierający adres MAC urządzenia
               </div>
             </div>

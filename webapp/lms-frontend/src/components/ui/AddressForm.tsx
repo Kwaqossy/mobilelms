@@ -67,138 +67,60 @@ const AddressForm: React.FC<AddressFormProps> = ({
 
       <div style={{ display: 'grid', gap: 'var(--spacing-3)' }}>
         {/* Ulica */}
-        <div>
-          <label style={{
-            display: 'block',
-            marginBottom: 'var(--spacing-1)',
-            fontSize: '0.75rem',
-            fontWeight: '600',
-            textTransform: 'uppercase',
-            letterSpacing: '0.04em',
-            color: 'var(--color-text-secondary)'
-          }}>
-            Ulica
-          </label>
-          <Input
-            type="text"
-            value={address.location_street_name || ''}
-            onChange={(e) => updateField('location_street_name', e.target.value)}
-            placeholder="np. ul. Testowa"
-            style={{ backgroundColor: 'var(--color-surface-variant)', border: '1px solid var(--color-border)' }}
-          />
-        </div>
+        <Input
+          label="Ulica"
+          type="text"
+          value={address.location_street_name || ''}
+          onChange={(e) => updateField('location_street_name', e.target.value)}
+          placeholder="np. ul. Testowa"
+        />
 
         {/* Numer domu i mieszkania w jednym rzędzie */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--spacing-3)' }}>
-          <div>
-            <label style={{
-              display: 'block',
-              marginBottom: 'var(--spacing-1)',
-              fontSize: '0.75rem',
-              fontWeight: '600',
-              textTransform: 'uppercase',
-              letterSpacing: '0.04em',
-              color: 'var(--color-text-secondary)'
-            }}>
-              Numer domu
-            </label>
-            <Input
-              type="text"
-              value={address.location_house || ''}
-              onChange={(e) => updateField('location_house', e.target.value)}
-              placeholder="1"
-              style={{ backgroundColor: 'var(--color-surface-variant)', border: '1px solid var(--color-border)' }}
-            />
-          </div>
-          <div>
-            <label style={{
-              display: 'block',
-              marginBottom: 'var(--spacing-1)',
-              fontSize: '0.75rem',
-              fontWeight: '600',
-              textTransform: 'uppercase',
-              letterSpacing: '0.04em',
-              color: 'var(--color-text-secondary)'
-            }}>
-              Numer mieszkania
-            </label>
-            <Input
-              type="text"
-              value={address.location_flat || ''}
-              onChange={(e) => updateField('location_flat', e.target.value)}
-              placeholder="2"
-              style={{ backgroundColor: 'var(--color-surface-variant)', border: '1px solid var(--color-border)' }}
-            />
-          </div>
+          <Input
+            label="Numer domu"
+            type="text"
+            value={address.location_house || ''}
+            onChange={(e) => updateField('location_house', e.target.value)}
+            placeholder="1"
+          />
+          <Input
+            label="Numer mieszkania"
+            type="text"
+            value={address.location_flat || ''}
+            onChange={(e) => updateField('location_flat', e.target.value)}
+            placeholder="2"
+          />
         </div>
 
         {/* Kod pocztowy i miasto w jednym rzędzie */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 'var(--spacing-3)' }}>
-          <div>
-            <label style={{
-              display: 'block',
-              marginBottom: 'var(--spacing-1)',
-              fontSize: '0.75rem',
-              fontWeight: '600',
-              textTransform: 'uppercase',
-              letterSpacing: '0.04em',
-              color: 'var(--color-text-secondary)'
-            }}>
-              Kod pocztowy *
-            </label>
-            <Input
-              type="text"
-              value={address.location_zip || ''}
-              onChange={(e) => updateField('location_zip', e.target.value)}
-              placeholder="00-000"
-              required
-              style={{ backgroundColor: 'var(--color-surface-variant)', border: '1px solid var(--color-border)' }}
-            />
-          </div>
-          <div>
-            <label style={{
-              display: 'block',
-              marginBottom: 'var(--spacing-1)',
-              fontSize: '0.75rem',
-              fontWeight: '600',
-              textTransform: 'uppercase',
-              letterSpacing: '0.04em',
-              color: 'var(--color-text-secondary)'
-            }}>
-              Miasto *
-            </label>
-            <Input
-              type="text"
-              value={address.location_city_name || ''}
-              onChange={(e) => updateField('location_city_name', e.target.value)}
-              placeholder="Warszawa"
-              required
-              style={{ backgroundColor: 'var(--color-surface-variant)', border: '1px solid var(--color-border)' }}
-            />
-          </div>
+          <Input
+            label="Kod pocztowy *"
+            type="text"
+            value={address.location_zip || ''}
+            onChange={(e) => updateField('location_zip', e.target.value)}
+            placeholder="00-000"
+            required
+          />
+          <Input
+            label="Miasto *"
+            type="text"
+            value={address.location_city_name || ''}
+            onChange={(e) => updateField('location_city_name', e.target.value)}
+            placeholder="Warszawa"
+            required
+          />
         </div>
 
         {/* Województwo */}
-        <div>
-          <label style={{
-            display: 'block',
-            marginBottom: 'var(--spacing-1)',
-            fontSize: '0.75rem',
-            fontWeight: '600',
-            textTransform: 'uppercase',
-            letterSpacing: '0.04em',
-            color: 'var(--color-text-secondary)'
-          }}>
-            Województwo
-          </label>
-          <Input
-            type="text"
-            value={address.location_state_name || ''}
-            onChange={(e) => updateField('location_state_name', e.target.value)}
-            placeholder="mazowieckie"
-            style={{ backgroundColor: 'var(--color-surface-variant)', border: '1px solid var(--color-border)' }}
-          />
-        </div>
+        <Input
+          label="Województwo"
+          type="text"
+          value={address.location_state_name || ''}
+          onChange={(e) => updateField('location_state_name', e.target.value)}
+          placeholder="mazowieckie"
+        />
 
         {/* Przyciski akcji */}
         <div style={{

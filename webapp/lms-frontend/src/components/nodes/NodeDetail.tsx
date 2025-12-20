@@ -233,6 +233,28 @@ const NodeDetail: React.FC = () => {
   const onlineStatus = getOnlineStatus(node.lastonline);
   const isConnected = node.access === 1;
   const hasWarning = node.warning === 1;
+  const readOnlyLabelStyle: React.CSSProperties = {
+    color: 'var(--color-text-secondary)',
+    fontSize: 'var(--font-size-xs)',
+    fontWeight: 'var(--font-weight-semibold)',
+    letterSpacing: '0.04em',
+    textTransform: 'uppercase',
+    display: 'flex',
+    alignItems: 'center',
+    gap: 'var(--spacing-2)',
+    marginBottom: 'var(--spacing-1)'
+  };
+  const readOnlyValueStyle: React.CSSProperties = {
+    padding: 'var(--spacing-2) var(--spacing-3)',
+    borderRadius: 'var(--border-radius-md)',
+    border: '1px solid var(--color-border)',
+    backgroundColor: 'var(--color-surface-variant)',
+    color: 'var(--color-text-primary)'
+  };
+  const readOnlyValueMonoStyle: React.CSSProperties = {
+    ...readOnlyValueStyle,
+    fontFamily: 'monospace'
+  };
 
   return (
     <div className="container">
@@ -399,51 +421,61 @@ const NodeDetail: React.FC = () => {
         <CardBody>
           {/* Name */}
           <div style={{ marginBottom: 'var(--spacing-4)' }}>
-            <label style={{ display: 'block', marginBottom: 'var(--spacing-1)', fontWeight: 'var(--font-weight-medium)' }}>
-              Nazwa
-            </label>
             {editMode ? (
-              <Input
-                type="text"
-                value={formData.name}
-                onChange={e => setFormData({ ...formData, name: e.target.value })}
-                placeholder="Nazwa węzła"
-              />
+              <>
+                <label style={{ display: 'block', marginBottom: 'var(--spacing-1)', fontWeight: 'var(--font-weight-medium)' }}>
+                  Nazwa
+                </label>
+                <Input
+                  type="text"
+                  value={formData.name}
+                  onChange={e => setFormData({ ...formData, name: e.target.value })}
+                  placeholder="Nazwa węzła"
+                />
+              </>
             ) : (
-              <div style={{ color: 'var(--color-text-primary)' }}>{node.name}</div>
+              <>
+                <div style={readOnlyLabelStyle}>Nazwa</div>
+                <div style={readOnlyValueStyle}>{node.name}</div>
+              </>
             )}
           </div>
 
           {/* IP Address */}
           <div style={{ marginBottom: 'var(--spacing-4)' }}>
-            <label style={{ display: 'flex', alignItems: 'center', marginBottom: 'var(--spacing-1)', fontWeight: 'var(--font-weight-medium)' }}>
-              <span style={{ marginRight: '8px', display: 'inline-flex' }}><FaNetworkWired /></span>
-              Adres IP
-            </label>
             {editMode ? (
-              <Input
-                type="text"
-                value={formData.ipaddr}
-                onChange={e => setFormData({ ...formData, ipaddr: e.target.value })}
-                placeholder="np. 192.168.1.100"
-              />
+              <>
+                <label style={{ display: 'flex', alignItems: 'center', marginBottom: 'var(--spacing-1)', fontWeight: 'var(--font-weight-medium)' }}>
+                  <span style={{ marginRight: '8px', display: 'inline-flex' }}><FaNetworkWired /></span>
+                  Adres IP
+                </label>
+                <Input
+                  type="text"
+                  value={formData.ipaddr}
+                  onChange={e => setFormData({ ...formData, ipaddr: e.target.value })}
+                  placeholder="np. 192.168.1.100"
+                />
+              </>
             ) : (
-              <div style={{ color: 'var(--color-text-primary)', fontFamily: 'monospace' }}>{node.ipaddr}</div>
+              <>
+                <div style={readOnlyLabelStyle}>
+                  <FaNetworkWired />
+                  Adres IP
+                </div>
+                <div style={node.ipaddr ? readOnlyValueMonoStyle : { ...readOnlyValueMonoStyle, color: 'var(--color-text-secondary)' }}>
+                  {node.ipaddr || 'Brak IP'}
+                </div>
+              </>
             )}
           </div>
 
           {/* MAC Addresses */}
           <div style={{ marginBottom: 'var(--spacing-4)' }}>
-            <label style={{ display: 'block', marginBottom: 'var(--spacing-1)', fontWeight: 'var(--font-weight-medium)' }}>
-              Adresy MAC
-              {!editMode && node.macs && node.macs.length > 1 && (
-                <span style={{ fontWeight: 'normal', color: 'var(--color-text-secondary)', marginLeft: '8px' }}>
-                  ({node.macs.length} adresów)
-                </span>
-              )}
-            </label>
             {editMode ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-2)' }}>
+                <label style={{ display: 'block', marginBottom: 'var(--spacing-1)', fontWeight: 'var(--font-weight-medium)' }}>
+                  Adresy MAC
+                </label>
                 {formData.macs.map((mac, index) => (
                   <div key={index} style={{ display: 'flex', gap: 'var(--spacing-2)', alignItems: 'center' }}>
                     <Input
@@ -480,89 +512,126 @@ const NodeDetail: React.FC = () => {
                 </Button>
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-1)' }}>
-                {(node.macs && node.macs.length > 0 ? node.macs : [node.mac]).filter(Boolean).map((mac, index) => (
-                  <div key={index} style={{ color: 'var(--color-text-primary)', fontFamily: 'monospace' }}>
-                    {mac}
-                  </div>
-                ))}
-              </div>
+              <>
+                <div style={readOnlyLabelStyle}>
+                  Adresy MAC
+                  {node.macs && node.macs.length > 1 && (
+                    <span style={{ fontWeight: 'normal', color: 'var(--color-text-secondary)', marginLeft: '4px' }}>
+                      ({node.macs.length} adresów)
+                    </span>
+                  )}
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-2)' }}>
+                  {(node.macs && node.macs.length > 0 ? node.macs : [node.mac]).filter(Boolean).map((mac, index) => (
+                    <div key={index} style={readOnlyValueMonoStyle}>
+                      {mac}
+                    </div>
+                  ))}
+                  {(!node.macs || node.macs.length === 0) && !node.mac && (
+                    <div style={{ ...readOnlyValueMonoStyle, color: 'var(--color-text-secondary)' }}>
+                      Brak adresu MAC
+                    </div>
+                  )}
+                </div>
+              </>
             )}
           </div>
 
           {/* Network */}
           {node.network_name && (
             <div style={{ marginBottom: 'var(--spacing-4)' }}>
-              <label style={{ display: 'block', marginBottom: 'var(--spacing-1)', fontWeight: 'var(--font-weight-medium)' }}>
-                Sieć
-              </label>
-              <div style={{ color: 'var(--color-text-primary)' }}>{node.network_name}</div>
+              {editMode ? (
+                <>
+                  <label style={{ display: 'block', marginBottom: 'var(--spacing-1)', fontWeight: 'var(--font-weight-medium)' }}>
+                    Sieć
+                  </label>
+                  <div style={{ color: 'var(--color-text-primary)' }}>{node.network_name}</div>
+                </>
+              ) : (
+                <>
+                  <div style={readOnlyLabelStyle}>Sieć</div>
+                  <div style={readOnlyValueStyle}>{node.network_name}</div>
+                </>
+              )}
             </div>
           )}
 
           {/* GPS Location */}
           <div style={{ marginBottom: 'var(--spacing-4)' }}>
-            <label style={{ display: 'flex', alignItems: 'center', marginBottom: 'var(--spacing-1)', fontWeight: 'var(--font-weight-medium)' }}>
-              <span style={{ marginRight: '8px', display: 'inline-flex' }}><FaMapMarkerAlt /></span>
-              Lokalizacja GPS
-            </label>
             {editMode ? (
-              <div style={{ display: 'flex', gap: 'var(--spacing-2)', alignItems: 'center' }}>
-                <Input
-                  type="text"
-                  value={formData.latitude && formData.longitude ? `${formData.latitude.toFixed(6)}, ${formData.longitude.toFixed(6)}` : 'Brak lokalizacji'}
-                  disabled
-                  style={{ flex: 1 }}
-                />
-                <Button variant="ghost" onClick={handleLocate} title="Pobierz z GPS">
-                  <FaMapMarkerAlt />
-                </Button>
-              </div>
+              <>
+                <label style={{ display: 'flex', alignItems: 'center', marginBottom: 'var(--spacing-1)', fontWeight: 'var(--font-weight-medium)' }}>
+                  <span style={{ marginRight: '8px', display: 'inline-flex' }}><FaMapMarkerAlt /></span>
+                  Lokalizacja GPS
+                </label>
+                <div style={{ display: 'flex', gap: 'var(--spacing-2)', alignItems: 'center' }}>
+                  <Input
+                    type="text"
+                    value={formData.latitude && formData.longitude ? `${formData.latitude.toFixed(6)}, ${formData.longitude.toFixed(6)}` : 'Brak lokalizacji'}
+                    disabled
+                    style={{ flex: 1 }}
+                  />
+                  <Button variant="ghost" onClick={handleLocate} title="Pobierz z GPS">
+                    <FaMapMarkerAlt />
+                  </Button>
+                </div>
+              </>
             ) : (
-              <div>
-                {node.latitude && node.longitude ? (
-                  <a
-                    href={`https://www.google.com/maps/search/?api=1&query=${node.latitude},${node.longitude}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    style={{ color: 'var(--color-primary)' }}
-                  >
-                    {node.latitude.toFixed(6)}, {node.longitude.toFixed(6)}
-                  </a>
-                ) : (
-                  <span style={{ color: 'var(--color-text-secondary)' }}>Brak lokalizacji</span>
-                )}
-              </div>
+              <>
+                <div style={readOnlyLabelStyle}>
+                  <FaMapMarkerAlt />
+                  Lokalizacja GPS
+                </div>
+                <div style={readOnlyValueStyle}>
+                  {node.latitude && node.longitude ? (
+                    <a
+                      href={`https://www.google.com/maps/search/?api=1&query=${node.latitude},${node.longitude}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={{ color: 'var(--color-primary)' }}
+                    >
+                      {node.latitude.toFixed(6)}, {node.longitude.toFixed(6)}
+                    </a>
+                  ) : (
+                    <span style={{ color: 'var(--color-text-secondary)' }}>Brak lokalizacji</span>
+                  )}
+                </div>
+              </>
             )}
           </div>
 
           {/* Notes */}
           <div>
-            <label style={{ display: 'block', marginBottom: 'var(--spacing-1)', fontWeight: 'var(--font-weight-medium)' }}>
-              Notatki
-            </label>
             {editMode ? (
-              <textarea
-                value={formData.info}
-                onChange={e => setFormData({ ...formData, info: e.target.value })}
-                placeholder="Notatki techniczne..."
-                rows={4}
-                style={{
-                  width: '100%',
-                  padding: 'var(--spacing-3)',
-                  borderRadius: 'var(--border-radius-md)',
-                  border: '1px solid var(--color-border)',
-                  backgroundColor: 'var(--color-background)',
-                  color: 'var(--color-text-primary)',
-                  fontFamily: 'inherit',
-                  fontSize: 'var(--font-size-base)',
-                  resize: 'vertical'
-                }}
-              />
+              <>
+                <label style={{ display: 'block', marginBottom: 'var(--spacing-1)', fontWeight: 'var(--font-weight-medium)' }}>
+                  Notatki
+                </label>
+                <textarea
+                  value={formData.info}
+                  onChange={e => setFormData({ ...formData, info: e.target.value })}
+                  placeholder="Notatki techniczne..."
+                  rows={4}
+                  style={{
+                    width: '100%',
+                    padding: 'var(--spacing-3)',
+                    borderRadius: 'var(--border-radius-md)',
+                    border: '1px solid var(--color-border)',
+                    backgroundColor: 'var(--color-background)',
+                    color: 'var(--color-text-primary)',
+                    fontFamily: 'inherit',
+                    fontSize: 'var(--font-size-base)',
+                    resize: 'vertical'
+                  }}
+                />
+              </>
             ) : (
-              <div style={{ color: node.info ? 'var(--color-text-primary)' : 'var(--color-text-secondary)' }}>
-                {node.info || 'Brak notatek'}
-              </div>
+              <>
+                <div style={readOnlyLabelStyle}>Notatki</div>
+                <div style={{ ...readOnlyValueStyle, color: node.info ? 'var(--color-text-primary)' : 'var(--color-text-secondary)' }}>
+                  {node.info || 'Brak notatek'}
+                </div>
+              </>
             )}
           </div>
         </CardBody>

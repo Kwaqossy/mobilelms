@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { api } from '../services/api';
+import { Card, CardBody, Input, Button } from './ui';
+import { FaArrowLeft, FaPlus, FaNetworkWired } from 'react-icons/fa';
 
 interface Network {
   id: number;
@@ -88,28 +90,28 @@ const AddNodeForm: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="container mt-5 text-center">
-        <div className="spinner-border text-primary" role="status">
-          <span className="visually-hidden">Ładowanie sieci...</span>
-        </div>
+      <div className="container" style={{ marginTop: '2rem', textAlign: 'center' }}>
+        <div className="spinner" />
       </div>
     );
   }
 
   if (error && !success) { // Display error if fetching networks failed
     return (
-      <div className="container mt-5">
-        <div className="alert alert-danger" role="alert">
+      <div className="container" style={{ marginTop: '2rem' }}>
+        <div className="alert alert-error" role="alert">
           Błąd: {error}
         </div>
-        <Link to={`/clients/${id}`} className="btn btn-secondary">Wróć do szczegółów klienta</Link>
+        <Button variant="secondary" onClick={() => navigate(`/clients/${id}`)} style={{ marginTop: '1rem' }}>
+          <FaArrowLeft /> Wróć do szczegółów klienta
+        </Button>
       </div>
     );
   }
 
   return (
-    <div className="container mt-4">
-      <nav aria-label="breadcrumb">
+    <div className="container fade-in" style={{ marginTop: '2rem', maxWidth: '800px' }}>
+      <nav aria-label="breadcrumb" style={{ marginBottom: '1.5rem' }}>
         <ol className="breadcrumb">
           <li className="breadcrumb-item"><Link to="/">Klienci</Link></li>
           <li className="breadcrumb-item"><Link to={`/clients/${id}`}>Szczegóły klienta</Link></li>
@@ -117,41 +119,56 @@ const AddNodeForm: React.FC = () => {
         </ol>
       </nav>
 
-      <h2 className="mb-4">Dodaj nowy węzeł dla klienta ID: {id}</h2>
-      <div className="card">
-        <div className="card-body">
-          {error && <div className="alert alert-danger">{error}</div>}
-          {success && <div className="alert alert-success">{success}</div>}
-          <form onSubmit={handleSubmit}>
-            <div className="mb-3">
-              <label htmlFor="nodeName" className="form-label">Nazwa węzła</label>
-              <input
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '2rem' }}>
+        <div style={{
+          backgroundColor: 'rgba(33, 150, 243, 0.1)',
+          color: 'var(--color-primary)',
+          padding: '0.75rem',
+          borderRadius: '50%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center'
+        }}>
+          <FaNetworkWired size={24} />
+        </div>
+        <div>
+          <h2 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 600 }}>Dodaj nowy węzeł</h2>
+          <div style={{ color: 'var(--color-text-secondary)', fontSize: '0.875rem' }}>Klient ID: {id}</div>
+        </div>
+      </div>
+
+      <Card>
+        <CardBody>
+          {error && <div className="alert alert-error" style={{ marginBottom: '1.5rem' }}>{error}</div>}
+          {success && <div className="alert alert-success" style={{ marginBottom: '1.5rem' }}>{success}</div>}
+
+          <form onSubmit={handleSubmit} style={{ display: 'grid', gap: '1.5rem' }}>
+            <Input
+              label="Nazwa węzła"
+              type="text"
+              id="nodeName"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+              disabled={submitting}
+              placeholder="np. Komputer domowy"
+            />
+
+            <Input
+              label="Typ"
+              type="text"
+              id="nodeType"
+              value={type}
+              onChange={(e) => setType(e.target.value)}
+              required
+              disabled={submitting}
+              placeholder="np. Standard"
+            />
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
+              <Input
+                label="Adres IP"
                 type="text"
-                className="form-control"
-                id="nodeName"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-                disabled={submitting}
-              />
-            </div>
-            <div className="mb-3">
-              <label htmlFor="nodeType" className="form-label">Typ</label>
-              <input
-                type="text"
-                className="form-control"
-                id="nodeType"
-                value={type}
-                onChange={(e) => setType(e.target.value)}
-                required
-                disabled={submitting}
-              />
-            </div>
-            <div className="mb-3">
-              <label htmlFor="nodeIp" className="form-label">Adres IP</label>
-              <input
-                type="text"
-                className="form-control"
                 id="nodeIp"
                 value={ip}
                 onChange={(e) => setIp(e.target.value)}
@@ -159,13 +176,12 @@ const AddNodeForm: React.FC = () => {
                 title="Wprowadź prawidłowy adres IP (np. 192.168.1.1)"
                 required
                 disabled={submitting}
+                placeholder="192.168.1.1"
               />
-            </div>
-            <div className="mb-3">
-              <label htmlFor="nodeMac" className="form-label">Adres MAC</label>
-              <input
+
+              <Input
+                label="Adres MAC"
                 type="text"
-                className="form-control"
                 id="nodeMac"
                 value={mac}
                 onChange={(e) => setMac(e.target.value)}
@@ -173,10 +189,21 @@ const AddNodeForm: React.FC = () => {
                 title="Wprowadź prawidłowy adres MAC (np. AA:BB:CC:DD:EE:FF)"
                 required
                 disabled={submitting}
+                placeholder="AA:BB:CC:DD:EE:FF"
+                style={{ fontFamily: 'var(--font-family-mono)' }}
               />
             </div>
-            <div className="mb-3">
-              <label htmlFor="networkSelect" className="form-label">Sieć</label>
+
+            <div>
+              <label htmlFor="networkSelect" style={{
+                display: 'block',
+                marginBottom: '0.5rem',
+                fontSize: '0.75rem',
+                fontWeight: '600',
+                textTransform: 'uppercase',
+                letterSpacing: '0.04em',
+                color: 'var(--color-text-secondary)'
+              }}>Sieć</label>
               <select
                 className="form-select"
                 id="networkSelect"
@@ -195,15 +222,20 @@ const AddNodeForm: React.FC = () => {
                   ))
                 )}
               </select>
-              {networks.length === 0 && <div className="form-text text-danger">Brak sieci do przypisania.</div>}
+              {networks.length === 0 && <div style={{ color: 'var(--color-error)', fontSize: '0.875rem', marginTop: '0.25rem' }}>Brak sieci do przypisania.</div>}
             </div>
-            <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? 'Dodawanie...' : 'Dodaj węzeł'}
-            </button>
-            <Link to={`/clients/${id}`} className="btn btn-secondary ms-2">Anuluj</Link>
+
+            <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
+              <Button type="submit" variant="primary" icon disabled={submitting}>
+                {submitting ? 'Dodawanie...' : <><FaPlus /> Dodaj węzeł</>}
+              </Button>
+              <Button type="button" variant="ghost" onClick={() => navigate(`/clients/${id}`)}>
+                Anuluj
+              </Button>
+            </div>
           </form>
-        </div>
-      </div>
+        </CardBody>
+      </Card>
     </div>
   );
 };
