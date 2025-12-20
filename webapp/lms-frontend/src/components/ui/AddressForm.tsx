@@ -55,7 +55,7 @@ const AddressForm: React.FC<AddressFormProps> = ({
   return (
     <div className={`address-form ${className}`} style={{ marginBottom: 'var(--spacing-4)' }}>
       {addressTypeLabels[addressType] && (
-        <div style={{ 
+        <div style={{
           marginBottom: 'var(--spacing-2)',
           fontSize: 'var(--font-size-sm)',
           fontWeight: 'var(--font-weight-medium)',
@@ -68,12 +68,14 @@ const AddressForm: React.FC<AddressFormProps> = ({
       <div style={{ display: 'grid', gap: 'var(--spacing-3)' }}>
         {/* Ulica */}
         <div>
-          <label style={{ 
+          <label style={{
             display: 'block',
             marginBottom: 'var(--spacing-1)',
-            fontSize: 'var(--font-size-sm)',
-            fontWeight: 'var(--font-weight-medium)',
-            color: 'var(--color-text-primary)'
+            fontSize: '0.75rem',
+            fontWeight: '600',
+            textTransform: 'uppercase',
+            letterSpacing: '0.04em',
+            color: 'var(--color-text-secondary)'
           }}>
             Ulica
           </label>
@@ -82,18 +84,21 @@ const AddressForm: React.FC<AddressFormProps> = ({
             value={address.location_street_name || ''}
             onChange={(e) => updateField('location_street_name', e.target.value)}
             placeholder="np. ul. Testowa"
+            style={{ backgroundColor: 'var(--color-surface-variant)', border: '1px solid var(--color-border)' }}
           />
         </div>
 
         {/* Numer domu i mieszkania w jednym rzędzie */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--spacing-3)' }}>
           <div>
-            <label style={{ 
+            <label style={{
               display: 'block',
               marginBottom: 'var(--spacing-1)',
-              fontSize: 'var(--font-size-sm)',
-              fontWeight: 'var(--font-weight-medium)',
-              color: 'var(--color-text-primary)'
+              fontSize: '0.75rem',
+              fontWeight: '600',
+              textTransform: 'uppercase',
+              letterSpacing: '0.04em',
+              color: 'var(--color-text-secondary)'
             }}>
               Numer domu
             </label>
@@ -102,15 +107,18 @@ const AddressForm: React.FC<AddressFormProps> = ({
               value={address.location_house || ''}
               onChange={(e) => updateField('location_house', e.target.value)}
               placeholder="1"
+              style={{ backgroundColor: 'var(--color-surface-variant)', border: '1px solid var(--color-border)' }}
             />
           </div>
           <div>
-            <label style={{ 
+            <label style={{
               display: 'block',
               marginBottom: 'var(--spacing-1)',
-              fontSize: 'var(--font-size-sm)',
-              fontWeight: 'var(--font-weight-medium)',
-              color: 'var(--color-text-primary)'
+              fontSize: '0.75rem',
+              fontWeight: '600',
+              textTransform: 'uppercase',
+              letterSpacing: '0.04em',
+              color: 'var(--color-text-secondary)'
             }}>
               Numer mieszkania
             </label>
@@ -119,6 +127,7 @@ const AddressForm: React.FC<AddressFormProps> = ({
               value={address.location_flat || ''}
               onChange={(e) => updateField('location_flat', e.target.value)}
               placeholder="2"
+              style={{ backgroundColor: 'var(--color-surface-variant)', border: '1px solid var(--color-border)' }}
             />
           </div>
         </div>
@@ -126,12 +135,14 @@ const AddressForm: React.FC<AddressFormProps> = ({
         {/* Kod pocztowy i miasto w jednym rzędzie */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 'var(--spacing-3)' }}>
           <div>
-            <label style={{ 
+            <label style={{
               display: 'block',
               marginBottom: 'var(--spacing-1)',
-              fontSize: 'var(--font-size-sm)',
-              fontWeight: 'var(--font-weight-medium)',
-              color: 'var(--color-text-primary)'
+              fontSize: '0.75rem',
+              fontWeight: '600',
+              textTransform: 'uppercase',
+              letterSpacing: '0.04em',
+              color: 'var(--color-text-secondary)'
             }}>
               Kod pocztowy *
             </label>
@@ -141,15 +152,18 @@ const AddressForm: React.FC<AddressFormProps> = ({
               onChange={(e) => updateField('location_zip', e.target.value)}
               placeholder="00-000"
               required
+              style={{ backgroundColor: 'var(--color-surface-variant)', border: '1px solid var(--color-border)' }}
             />
           </div>
           <div>
-            <label style={{ 
+            <label style={{
               display: 'block',
               marginBottom: 'var(--spacing-1)',
-              fontSize: 'var(--font-size-sm)',
-              fontWeight: 'var(--font-weight-medium)',
-              color: 'var(--color-text-primary)'
+              fontSize: '0.75rem',
+              fontWeight: '600',
+              textTransform: 'uppercase',
+              letterSpacing: '0.04em',
+              color: 'var(--color-text-secondary)'
             }}>
               Miasto *
             </label>
@@ -159,18 +173,21 @@ const AddressForm: React.FC<AddressFormProps> = ({
               onChange={(e) => updateField('location_city_name', e.target.value)}
               placeholder="Warszawa"
               required
+              style={{ backgroundColor: 'var(--color-surface-variant)', border: '1px solid var(--color-border)' }}
             />
           </div>
         </div>
 
         {/* Województwo */}
         <div>
-          <label style={{ 
+          <label style={{
             display: 'block',
             marginBottom: 'var(--spacing-1)',
-            fontSize: 'var(--font-size-sm)',
-            fontWeight: 'var(--font-weight-medium)',
-            color: 'var(--color-text-primary)'
+            fontSize: '0.75rem',
+            fontWeight: '600',
+            textTransform: 'uppercase',
+            letterSpacing: '0.04em',
+            color: 'var(--color-text-secondary)'
           }}>
             Województwo
           </label>
@@ -179,12 +196,13 @@ const AddressForm: React.FC<AddressFormProps> = ({
             value={address.location_state_name || ''}
             onChange={(e) => updateField('location_state_name', e.target.value)}
             placeholder="mazowieckie"
+            style={{ backgroundColor: 'var(--color-surface-variant)', border: '1px solid var(--color-border)' }}
           />
         </div>
 
         {/* Przyciski akcji */}
-        <div style={{ 
-          display: 'flex', 
+        <div style={{
+          display: 'flex',
           gap: 'var(--spacing-2)',
           justifyContent: showRemove ? 'space-between' : 'flex-end',
           marginTop: 'var(--spacing-2)'
@@ -201,7 +219,7 @@ const AddressForm: React.FC<AddressFormProps> = ({
               <span>Usuń adres</span>
             </Button>
           )}
-          
+
           {onGetLocation && (
             <Button
               type="button"

@@ -23,17 +23,17 @@ const toSearchParams = (params: QueryParams) => {
 const getHeaders = () => {
   const token = localStorage.getItem('jwt_token');
   console.log('getHeaders - token exists:', !!token, 'token length:', token?.length);
-  
+
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
-  
+
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
   } else {
     console.warn('getHeaders - No token found in localStorage!');
   }
-  
+
   return headers;
 };
 
@@ -81,15 +81,15 @@ export const api = {
         body: JSON.stringify(credentials),
         credentials: 'include', // Włącz cookies dla CORS
       });
-      
+
       // Pobierz tekst odpowiedzi (można przeczytać tylko raz!)
       const text = await res.text();
-      
+
       // Sprawdź czy odpowiedź jest pusta
       if (!text || text.trim().length === 0) {
         throw new Error(`Server returned empty response (${res.status} ${res.statusText})`);
       }
-      
+
       // Spróbuj parsować JSON
       let data;
       try {
@@ -97,12 +97,12 @@ export const api = {
       } catch {
         throw new Error(`Invalid JSON response: ${text.substring(0, 100)}`);
       }
-      
+
       // Sprawdź status odpowiedzi
       if (!res.ok) {
         throw new Error(data.error || `Login failed: ${res.status} ${res.statusText}`);
       }
-      
+
       return data;
     } catch (error: unknown) {
       // Lepsze logowanie błędów sieciowych
@@ -156,6 +156,27 @@ export const api = {
       } catch (e) {
         if (e instanceof Error && e.message.includes('JSON')) {
           throw new Error(`Failed to create client: ${res.status} ${res.statusText}`);
+        }
+        throw e;
+      }
+    }
+    return res.json();
+  },
+
+  updateClient: async (id: number | string, data: Payload) => {
+    const res = await fetchWithAuth(`${API_URL}/clients/${id}`, {
+      method: 'PUT',
+      headers: getHeaders(),
+      body: JSON.stringify(data),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to update client');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(`Failed to update client: ${res.status} ${res.statusText}`);
         }
         throw e;
       }
