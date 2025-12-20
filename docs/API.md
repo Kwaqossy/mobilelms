@@ -298,6 +298,41 @@ Authorization: Bearer <token>
 
 ---
 
+### Edycja klienta
+
+**PUT** `/api/clients/{id}`
+
+Aktualizuje dane klienta (podstawowe, adresy, kontakty).
+
+**Request:**
+```json
+{
+  "name": "Jan",
+  "lastname": "Kowalski",
+  "status": 3,
+  "type": 0,
+  "ssn": "12345678901",
+  "address": {
+    "street": "ul. Nowa",
+    "house": "10"
+    // ... inne pola adresu
+  },
+  "contacts": [
+    // ... opcjonalnie lista kontaktów do aktualizacji
+  ]
+}
+```
+
+**Response (200):**
+```json
+{
+  "id": 123,
+  "success": true
+}
+```
+
+---
+
 ### Dodawanie klienta
 
 **POST** `/api/clients`

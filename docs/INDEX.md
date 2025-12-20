@@ -60,6 +60,17 @@
   - Lista wszystkich pól i ich priorytetów
   - Komponenty do implementacji
 
+- **[DESIGN_SYSTEM.md](../webapp/lms-frontend/DESIGN_SYSTEM.md)** - System Designu Frontendu
+  - Paleta kolorów i typografia
+  - Biblioteka komponentów (Button, Input, Card)
+  - Standardy UI (standard input style)
+  - Layout i spacing
+- **[UX_PRINCIPLES.md](./UX_PRINCIPLES.md)** - Założenia UX dla pracy w terenie
+  - Intuicyjność i szybkie akcje
+  - Minimalna liczba kroków
+  - Czytelność w trudnych warunkach
+  - Ergonomia dotykowa
+
 - **[DASHBOARD.md](./DASHBOARD.md)** - Dokumentacja Dashboardu
   - Struktura dashboardu
   - Komponenty (StatsWidget, QuickActions, UrgentTasks, SearchBar)
@@ -110,6 +121,7 @@
 - **...dodać endpoint API** → [API.md](./API.md) + [WORKFLOWS.md](./WORKFLOWS.md)
 - **...zrozumieć dashboard** → [DASHBOARD.md](./DASHBOARD.md)
 - **...zaprojektować formularz** → [FORMS_DESIGN.md](./FORMS_DESIGN.md)
+- **...sprawdzić założenia UX** → [UX_PRINCIPLES.md](./UX_PRINCIPLES.md)
 - **...sprawdzić strukturę bazy danych** → [MOBILE_APP_REFERENCE.md](./MOBILE_APP_REFERENCE.md)
 - **...zdeployować na produkcję** → [DEPLOYMENT.md](./DEPLOYMENT.md)
 - **...sprawdzić logi API** → [TROUBLESHOOTING.md](./TROUBLESHOOTING.md#system-logowania-api)

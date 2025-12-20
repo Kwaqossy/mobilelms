@@ -184,6 +184,30 @@ import { Input } from './components/ui';
 />
 ```
 
+### Standard Input Style
+
+Wszystkie pola formularzy (edycja klienta, węzła) powinny stosować ujednolicony styl:
+
+```tsx
+<label style={{ 
+  display: 'block', 
+  marginBottom: '0.5rem', 
+  fontSize: '0.75rem', 
+  fontWeight: '600', 
+  textTransform: 'uppercase', 
+  letterSpacing: '0.04em', 
+  color: 'var(--color-text-secondary)' 
+}}>
+  NAZWA POLA
+</label>
+<Input 
+  style={{ 
+    backgroundColor: 'var(--color-surface-variant)', 
+    border: '1px solid var(--color-border)' 
+  }} 
+/>
+```
+
 ## 🗺️ Layout
 
 ### Page Structure
