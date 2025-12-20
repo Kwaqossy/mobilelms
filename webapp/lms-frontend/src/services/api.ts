@@ -413,5 +413,65 @@ export const api = {
       }
     }
     return res.json();
+  },
+
+  // Network Map
+  getMapData: async () => {
+    const res = await fetchWithAuth(`${API_URL}/map`, {
+      headers: getHeaders(),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to fetch map data');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(res.status === 401 ? 'Unauthorized' : 'Failed to fetch map data');
+        }
+        throw e;
+      }
+    }
+    return res.json();
+  },
+
+  getMapStatus: async () => {
+    const res = await fetchWithAuth(`${API_URL}/map/status`, {
+      headers: getHeaders(),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to fetch map status');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(res.status === 401 ? 'Unauthorized' : 'Failed to fetch map status');
+        }
+        throw e;
+      }
+    }
+    return res.json();
+  },
+
+  ping: async (host: string, count: number = 3) => {
+    const res = await fetchWithAuth(`${API_URL}/ping`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ host, count }),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to ping host');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(res.status === 401 ? 'Unauthorized' : 'Failed to ping host');
+        }
+        throw e;
+      }
+    }
+    return res.json();
   }
 };

@@ -552,6 +552,12 @@ if ($route === '/login' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     handle_dashboard_stats();
 } elseif ($route === '/gus/search' && $_SERVER['REQUEST_METHOD'] === 'GET') {
     handle_gus_search();
+} elseif ($route === '/map' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    handle_get_map_data();
+} elseif ($route === '/map/status' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    handle_get_map_status();
+} elseif ($route === '/ping' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    handle_ping();
 } else {
     http_response_code(404);
     echo json_encode(['error' => 'Endpoint not found']);
@@ -1986,5 +1992,389 @@ function handle_global_search() {
     } catch (Exception $e) {
         http_response_code(500);
         echo json_encode(['error' => 'Error in global search: ' . $e->getMessage()]);
+    }
+}
+
+/**
+ * Get full map data (devices, nodes, links, radiosectors)
+ * Based on original LMS map.inc.php
+ */
+function handle_get_map_data() {
+    global $DB;
+
+    // Load definitions for link types
+    if (!defined('LINKTYPE_WIRE')) {
+        require_once __DIR__ . '/../lib/definitions.php';
+    }
+
+    try {
+        $time_now = time();
+        $lastonline_limit = 600; // 10 minutes default
+
+        // Get devices with GPS coordinates
+        $devices = $DB->GetAllByKey(
+            'SELECT
+                n.id,
+                n.name,
+                va.location,
+                ' . $DB->GroupConcat('INET_NTOA(CASE WHEN vnodes.ownerid IS NULL THEN vnodes.ipaddr ELSE NULL END)', ',', true) . ' AS ipaddr,
+                ' . $DB->GroupConcat('CASE WHEN vnodes.ownerid IS NULL THEN vnodes.id ELSE NULL END', ',', true) . ' AS nodeid,
+                MAX(vnodes.lastonline) AS lastonline,
+                (CASE WHEN nn.latitude IS NOT NULL AND n.netnodeid > 0 THEN nn.latitude ELSE n.latitude END) AS lat,
+                (CASE WHEN nn.longitude IS NOT NULL AND n.netnodeid > 0 THEN nn.longitude ELSE n.longitude END) AS lon,
+                ' . $DB->GroupConcat('rs.id') . ' AS radiosector_ids,
+                n.ownerid
+            FROM netdevices n
+            LEFT JOIN vaddresses va ON va.id = n.address_id
+            LEFT JOIN netnodes nn ON nn.id = n.netnodeid
+            LEFT JOIN vnodes ON n.id = vnodes.netdev
+            LEFT JOIN netradiosectors rs ON rs.netdev = n.id
+            WHERE ((nn.latitude IS NULL AND n.latitude IS NOT NULL) OR nn.latitude IS NOT NULL)
+                AND ((nn.longitude IS NULL AND n.longitude IS NOT NULL) OR nn.longitude IS NOT NULL)
+            GROUP BY n.id, n.name, va.location, n.latitude, n.longitude, nn.latitude, nn.longitude, n.ownerid, n.netnodeid',
+            'id'
+        );
+
+        $devlinks = null;
+
+        if ($devices) {
+            foreach ($devices as $devidx => $device) {
+                // Calculate state (0=unknown, 1=online, 2=offline)
+                if ($device['lastonline']) {
+                    if ($time_now - $device['lastonline'] > $lastonline_limit) {
+                        $devices[$devidx]['state'] = 2; // offline
+                    } else {
+                        $devices[$devidx]['state'] = 1; // online
+                    }
+                } else {
+                    $devices[$devidx]['state'] = 0; // unknown
+                }
+
+                // Get management URLs
+                $urls = $DB->GetRow(
+                    'SELECT ' . $DB->GroupConcat('url') . ' AS url,
+                    ' . $DB->GroupConcat('comment') . ' AS comment FROM managementurls WHERE netdevid = ?',
+                    [$device['id']]
+                );
+                if ($urls) {
+                    $devices[$devidx]['url'] = $urls['url'];
+                    $devices[$devidx]['comment'] = $urls['comment'];
+                }
+
+                // Get radio sectors
+                if ($device['radiosector_ids']) {
+                    $devices[$devidx]['radiosectors'] = $DB->GetAll(
+                        'SELECT id, name, azimuth, width, rsrange, frequency, frequency2, bandwidth, technology
+                        FROM netradiosectors WHERE id IN (' . $device['radiosector_ids'] . ')'
+                    );
+                }
+                unset($devices[$devidx]['radiosector_ids']);
+
+                // Convert numeric fields
+                $devices[$devidx]['lat'] = (float)$device['lat'];
+                $devices[$devidx]['lon'] = (float)$device['lon'];
+            }
+
+            // Get device links
+            $device_ids = array_keys($devices);
+
+            $devlinks = $DB->GetAllByKey(
+                'SELECT
+                    id,
+                    src,
+                    dst,
+                    type,
+                    technology,
+                    speed
+                FROM netlinks
+                WHERE src IN ?
+                    AND dst IN ?',
+                'id',
+                [
+                    $device_ids,
+                    $device_ids,
+                ]
+            );
+
+            if ($devlinks) {
+                // Link type names
+                $linktypes = [0 => 'Wire', 1 => 'Wireless', 2 => 'Fiber'];
+                $linkspeeds = [
+                    10000 => '10 Mbps',
+                    100000 => '100 Mbps',
+                    1000000 => '1 Gbps',
+                    10000000 => '10 Gbps'
+                ];
+
+                foreach ($devlinks as &$devlink) {
+                    $devlink['netlinkid'] = $devlink['id'];
+                    $devlink['srclat'] = $devices[$devlink['src']]['lat'];
+                    $devlink['srclon'] = $devices[$devlink['src']]['lon'];
+                    $devlink['dstlat'] = $devices[$devlink['dst']]['lat'];
+                    $devlink['dstlon'] = $devices[$devlink['dst']]['lon'];
+                    $devlink['typename'] = $linktypes[$devlink['type']] ?? 'Unknown';
+                    $devlink['speedname'] = $linkspeeds[$devlink['speed']] ?? ($devlink['speed'] . ' kbps');
+
+                    // Initialize points array with source
+                    $devlink['points'] = [
+                        0 => [
+                            'lon' => $devices[$devlink['src']]['lon'],
+                            'lat' => $devices[$devlink['src']]['lat'],
+                        ]
+                    ];
+                }
+                unset($devlink);
+
+                // Get waypoints
+                $netlinkpoints = $DB->GetAll('SELECT * FROM netlinkpoints ORDER BY id');
+                if ($netlinkpoints) {
+                    foreach ($netlinkpoints as $netlinkpoint) {
+                        $netlinkid = $netlinkpoint['netlinkid'];
+                        if (!isset($devlinks[$netlinkid])) {
+                            continue;
+                        }
+                        $devlinks[$netlinkid]['points'][$netlinkpoint['id']] = [
+                            'lon' => (float)$netlinkpoint['longitude'],
+                            'lat' => (float)$netlinkpoint['latitude'],
+                        ];
+                    }
+                }
+
+                // Add destination point
+                foreach ($devlinks as &$devlink) {
+                    $devlink['points'][PHP_INT_MAX] = [
+                        'lon' => $devlink['dstlon'],
+                        'lat' => $devlink['dstlat'],
+                    ];
+                }
+                unset($devlink);
+            }
+        }
+
+        // Get customer nodes with GPS
+        $nodes = $DB->GetAllByKey(
+            'SELECT
+                n.id,
+                n.name,
+                INET_NTOA(n.ipaddr) AS ipaddr,
+                n.location,
+                n.lastonline,
+                n.latitude AS lat,
+                n.longitude AS lon,
+                n.linktype,
+                n.linktechnology,
+                n.netdev
+            FROM vnodes n
+            WHERE n.latitude IS NOT NULL
+                AND n.longitude IS NOT NULL
+                AND n.ownerid IS NOT NULL',
+            'id'
+        );
+
+        $nodelinks = null;
+
+        if ($nodes) {
+            $linktypes = [0 => 'Wire', 1 => 'Wireless', 2 => 'Fiber'];
+            $linktypeicons = [0 => 'wired', 1 => 'wireless', 2 => 'fiber'];
+
+            foreach ($nodes as &$node) {
+                // Calculate state
+                if ($node['lastonline']) {
+                    if ($time_now - $node['lastonline'] > $lastonline_limit) {
+                        $node['state'] = 2;
+                    } else {
+                        $node['state'] = 1;
+                    }
+                } else {
+                    $node['state'] = 0;
+                }
+
+                $node['lat'] = (float)$node['lat'];
+                $node['lon'] = (float)$node['lon'];
+                $node['linktypeicon'] = $linktypeicons[$node['linktype']] ?? '';
+                $node['linktypename'] = $linktypes[$node['linktype']] ?? '';
+            }
+            unset($node);
+
+            // Get node-to-device links
+            if ($devices) {
+                $nodelinks = $DB->GetAll(
+                    'SELECT n.id AS nodeid, netdev, linktype AS type, linktechnology AS technology,
+                        linkspeed AS speed
+                    FROM vnodes n
+                    WHERE netdev IS NOT NULL
+                        AND ownerid IS NOT NULL
+                        AND n.id IN ?
+                        AND netdev IN ?',
+                    [
+                        array_keys($nodes),
+                        array_keys($devices),
+                    ]
+                );
+
+                if ($nodelinks) {
+                    $linkspeeds = [
+                        10000 => '10 Mbps',
+                        100000 => '100 Mbps',
+                        1000000 => '1 Gbps',
+                        10000000 => '10 Gbps'
+                    ];
+
+                    foreach ($nodelinks as $idx => $nodelink) {
+                        $nodelinks[$idx]['nodelat'] = $nodes[$nodelink['nodeid']]['lat'];
+                        $nodelinks[$idx]['nodelon'] = $nodes[$nodelink['nodeid']]['lon'];
+                        $nodelinks[$idx]['netdevlat'] = $devices[$nodelink['netdev']]['lat'];
+                        $nodelinks[$idx]['netdevlon'] = $devices[$nodelink['netdev']]['lon'];
+                        $nodelinks[$idx]['typename'] = $linktypes[$nodelink['type']] ?? 'Unknown';
+                        $nodelinks[$idx]['speedname'] = $linkspeeds[$nodelink['speed']] ?? '';
+                    }
+                }
+            }
+        }
+
+        http_response_code(200);
+        echo json_encode([
+            'devices' => $devices ?: [],
+            'devlinks' => $devlinks ? array_values($devlinks) : [],
+            'nodes' => $nodes ?: [],
+            'nodelinks' => $nodelinks ?: [],
+            'timestamp' => $time_now
+        ]);
+
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error fetching map data: ' . $e->getMessage()]);
+    }
+}
+
+/**
+ * Get lightweight status update for map (just device/node states)
+ */
+function handle_get_map_status() {
+    global $DB;
+
+    try {
+        $time_now = time();
+        $lastonline_limit = 600;
+
+        // Get device statuses
+        $devices = $DB->GetAllByKey(
+            'SELECT n.id, MAX(vnodes.lastonline) AS lastonline
+            FROM netdevices n
+            LEFT JOIN vnodes ON n.id = vnodes.netdev
+            WHERE n.latitude IS NOT NULL OR EXISTS (
+                SELECT 1 FROM netnodes nn WHERE nn.id = n.netnodeid AND nn.latitude IS NOT NULL
+            )
+            GROUP BY n.id',
+            'id'
+        );
+
+        $deviceStates = [];
+        if ($devices) {
+            foreach ($devices as $id => $device) {
+                if ($device['lastonline']) {
+                    $state = ($time_now - $device['lastonline'] > $lastonline_limit) ? 2 : 1;
+                } else {
+                    $state = 0;
+                }
+                $deviceStates[$id] = [
+                    'state' => $state,
+                    'lastonline' => (int)$device['lastonline']
+                ];
+            }
+        }
+
+        // Get node statuses
+        $nodes = $DB->GetAllByKey(
+            'SELECT id, lastonline
+            FROM vnodes
+            WHERE latitude IS NOT NULL AND longitude IS NOT NULL AND ownerid IS NOT NULL',
+            'id'
+        );
+
+        $nodeStates = [];
+        if ($nodes) {
+            foreach ($nodes as $id => $node) {
+                if ($node['lastonline']) {
+                    $state = ($time_now - $node['lastonline'] > $lastonline_limit) ? 2 : 1;
+                } else {
+                    $state = 0;
+                }
+                $nodeStates[$id] = [
+                    'state' => $state,
+                    'lastonline' => (int)$node['lastonline']
+                ];
+            }
+        }
+
+        http_response_code(200);
+        echo json_encode([
+            'devices' => $deviceStates,
+            'nodes' => $nodeStates,
+            'timestamp' => $time_now
+        ]);
+
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error fetching map status: ' . $e->getMessage()]);
+    }
+}
+
+/**
+ * Ping a host and return result
+ */
+function handle_ping() {
+    try {
+        $input = json_decode(file_get_contents('php://input'), true);
+
+        if (empty($input['host'])) {
+            send_error(400, 'Host is required');
+        }
+
+        $host = $input['host'];
+        $count = min((int)($input['count'] ?? 3), 10);
+
+        // Validate host (IP or hostname)
+        if (!filter_var($host, FILTER_VALIDATE_IP) && !preg_match('/^[a-zA-Z0-9\.\-]+$/', $host)) {
+            send_error(400, 'Invalid host format');
+        }
+
+        // Execute ping
+        $output = [];
+        $returnCode = 0;
+
+        // Use system ping with timeout
+        $cmd = sprintf('ping -c %d -W 2 %s 2>&1', $count, escapeshellarg($host));
+        exec($cmd, $output, $returnCode);
+
+        $outputText = implode("\n", $output);
+
+        // Parse results
+        $success = ($returnCode === 0);
+        $time = null;
+        $packetLoss = null;
+
+        // Extract average time
+        if (preg_match('/min\/avg\/max.*=\s*[\d.]+\/([\d.]+)\//', $outputText, $matches)) {
+            $time = (float)$matches[1];
+        }
+
+        // Extract packet loss
+        if (preg_match('/(\d+)%\s*packet\s*loss/', $outputText, $matches)) {
+            $packetLoss = (int)$matches[1];
+        }
+
+        http_response_code(200);
+        echo json_encode([
+            'host' => $host,
+            'success' => $success,
+            'time' => $time,
+            'packetLoss' => $packetLoss,
+            'output' => $outputText
+        ]);
+
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error executing ping: ' . $e->getMessage()]);
     }
 }
