@@ -1,13 +1,11 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { FaUsers, FaTicketAlt, FaServer, FaMapMarkedAlt } from 'react-icons/fa';
+import { FaUsers, FaTicketAlt, FaMapMarkedAlt } from 'react-icons/fa';
 
 const BottomNav: React.FC = () => {
   const navItems = [
     { to: '/', icon: <FaUsers />, label: 'Dashboard' },
-    { to: '/clients', icon: <FaUsers />, label: 'Klienci' },
     { to: '/tickets', icon: <FaTicketAlt />, label: 'Zgłoszenia' },
-    { to: '/nodes', icon: <FaServer />, label: 'Węzły' },
     { to: '/map', icon: <FaMapMarkedAlt />, label: 'Mapa' },
   ];
 

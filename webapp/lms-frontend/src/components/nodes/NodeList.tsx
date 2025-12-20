@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../../services/api';
 import { Link } from 'react-router-dom';
-import { Card, CardBody, Badge, Input } from '../ui';
+import { Card, CardBody, Badge } from '../ui';
 import { FaServer, FaMapMarkerAlt, FaNetworkWired, FaPlug, FaBell, FaCircle } from 'react-icons/fa';
 
 interface Node {
@@ -21,31 +21,25 @@ interface Node {
 const NodeList: React.FC = () => {
   const [nodes, setNodes] = useState<Node[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [searchTimeout, setSearchTimeout] = useState<ReturnType<typeof setTimeout> | null>(null);
   const [actionLoading, setActionLoading] = useState<number | null>(null);
 
   useEffect(() => {
-    if (searchTimeout) {
-      clearTimeout(searchTimeout);
-    }
-
-    const timeout = setTimeout(() => {
-      loadNodes();
-    }, 300);
-
-    setSearchTimeout(timeout);
-
-    return () => {
-      if (timeout) clearTimeout(timeout);
-    };
-  }, [search]);
+    loadNodes();
+  }, []);
 
   const loadNodes = async () => {
     setLoading(true);
     try {
-      const data = await api.getNodes({ search });
-      setNodes(data);
+      const data = await api.getNodes();
+      // Handle both array and object responses (API might return associative array)
+      if (Array.isArray(data)) {
+        setNodes(data);
+      } else if (typeof data === 'object' && data !== null) {
+        setNodes(Object.values(data));
+      } else {
+        console.error('API getNodes returned invalid data:', data);
+        setNodes([]);
+      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -117,15 +111,6 @@ const NodeList: React.FC = () => {
         </p>
       </div>
 
-      <div style={{ marginBottom: 'var(--spacing-4)' }}>
-        <Input
-          type="text"
-          placeholder="Szukaj komputera (nazwa, IP, MAC)..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </div>
-
       {loading ? (
         <div style={{ textAlign: 'center', padding: 'var(--spacing-12)' }}>
           <div className="spinner spinner-lg"></div>
@@ -142,7 +127,7 @@ const NodeList: React.FC = () => {
               </div>
               <h3 className="empty-state-title">Brak komputerów</h3>
               <p className="empty-state-description">
-                {search ? 'Nie znaleziono komputerów pasujących do wyszukiwania.' : 'Nie ma jeszcze żadnych komputerów.'}
+                Nie ma jeszcze żadnych komputerów.
               </p>
             </div>
           ) : (
@@ -206,11 +191,11 @@ const NodeList: React.FC = () => {
                                 height: '14px',
                                 borderRadius: '50%',
                                 backgroundColor: onlineStatus === 'online' ? '#22c55e' :
-                                                onlineStatus === 'offline' ? '#94a3b8' : '#cbd5e1',
+                                  onlineStatus === 'offline' ? '#94a3b8' : '#cbd5e1',
                                 border: '2px solid var(--color-background)',
                               }}
                               title={onlineStatus === 'online' ? 'Online' :
-                                    onlineStatus === 'offline' ? 'Offline' : 'Nigdy nie widziany'}
+                                onlineStatus === 'offline' ? 'Offline' : 'Nigdy nie widziany'}
                             />
                           </div>
 
