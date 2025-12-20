@@ -1277,7 +1277,7 @@ const ClientAddWizard: React.FC = () => {
                     onError={handleGusError}
                     label="NIP"
                     placeholder="1234567890"
-                    autoSearch={true}
+                    autoSearch={false}
                   />
                   {fieldErrors.taxid && (
                     <div style={{ color: 'var(--color-error)', fontSize: 'var(--font-size-sm)', marginTop: 'var(--spacing-1)' }}>

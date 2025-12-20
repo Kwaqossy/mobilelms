@@ -597,6 +597,194 @@ if ($route === '/login' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 
 // --- Handlers ---
 
+function getCompanyDataByNIP(string $nip): ?array {
+    // Usuń wszystkie znaki poza cyframi
+    $nip = preg_replace('/[^0-9]/', '', $nip);
+    
+    // Walidacja NIP (musi mieć 10 cyfr)
+    if (strlen($nip) !== 10) {
+        throw new Exception("NIP must have 10 digits");
+    }
+    
+    try {
+        // Użyj API Ministerstwa Finansów - publiczne API, nie wymaga klucza
+        $url = "https://wl-api.mf.gov.pl/api/search/nip/{$nip}?date=" . date('Y-m-d');
+        
+        $options = [
+            'http' => [
+                'method' => 'GET',
+                'header' => 'Accept: application/json',
+                'timeout' => 10,
+                'ignore_errors' => true // Allow reading error response body
+            ],
+            'ssl' => [
+                'verify_peer' => false, // Fix usage in production if needed
+                'verify_peer_name' => false
+            ]
+        ];
+        
+        $context = stream_context_create($options);
+        $response = @file_get_contents($url, false, $context);
+        
+        if ($response === false) {
+            error_log("GUS Search - Failed to fetch from MF API for NIP: $nip");
+            throw new Exception("Failed to connect to GUS API");
+        }
+        
+        // Check HTTP status code
+        if (isset($http_response_header)) {
+            $status_line = $http_response_header[0];
+            preg_match('{HTTP\/\S*\s(\d{3})}', $status_line, $match);
+            $status = $match[1] ?? 500;
+            
+            if ($status >= 400) {
+                $data = json_decode($response, true);
+                if (isset($data['message'])) {
+                     error_log("GUS Search - API Error: " . $data['message']);
+                     throw new Exception($data['message']); // e.g. "Nieprawidłowy NIP"
+                }
+                throw new Exception("GUS API returned status $status");
+            }
+        }
+        
+        $data = json_decode($response, true);
+        
+        if (!isset($data['result']['subject'])) {
+            error_log("GUS Search - No subject in response for NIP: $nip");
+            return null;
+        }
+        
+        $subject = $data['result']['subject'];
+        
+        // Parsuj adres
+        $address = '';
+        $city = '';
+        $postalCode = '';
+        
+        if (isset($subject['workingAddress']) && !empty($subject['workingAddress'])) {
+            $fullAddress = $subject['workingAddress'];
+            
+            // Format: "ZAGAJNIKOWA 57, 51-523 WROCŁAW"
+            $parts = explode(',', $fullAddress);
+            
+            if (count($parts) >= 2) {
+                $address = trim($parts[0]);
+                $cityPart = trim($parts[1]);
+                if (preg_match('/(\d{2}-\d{3})\s+(.+)/', $cityPart, $matches)) {
+                    $postalCode = $matches[1];
+                    $city = trim($matches[2]);
+                } else {
+                    $city = $cityPart;
+                }
+            } else {
+                $address = $fullAddress;
+            }
+        } elseif (isset($subject['residenceAddress']) && !empty($subject['residenceAddress'])) {
+             // Fallback to residenceAddress if workingAddress is empty
+            $fullAddress = $subject['residenceAddress'];
+            $parts = explode(',', $fullAddress);
+            if (count($parts) >= 2) {
+                $address = trim($parts[0]);
+                $cityPart = trim($parts[1]);
+                if (preg_match('/(\d{2}-\d{3})\s+(.+)/', $cityPart, $matches)) {
+                    $postalCode = $matches[1];
+                    $city = trim($matches[2]);
+                } else {
+                    $city = $cityPart;
+                }
+            } else {
+                $address = $fullAddress;
+            }
+        }
+        
+        return [
+            'name' => $subject['name'] ?? '',
+            'lastname' => $subject['name'] ?? '',
+            'nip' => $nip,
+            'ten' => $nip,
+            'regon' => $subject['regon'] ?? '',
+            'address' => $address,
+            'city' => $city,
+            'postal_code' => $postalCode,
+            'location_street_name' => $address,
+            'location_city_name' => $city,
+            'location_zip' => $postalCode,
+            'status' => $subject['statusVat'] ?? 'Nieznany',
+        ];
+        
+    } catch (Exception $e) {
+        throw $e; // Re-throw to be caught by handler
+    }
+}
+
+function handle_gus_search() {
+    global $DB, $auth, $SYSLOG, $LMS;
+    api_check_permission('customer_management');
+    
+    try {
+        $searchType = $_GET['type'] ?? '';
+        $query = $_GET['query'] ?? '';
+        
+        // Logowanie dla debugowania
+        error_log("GUS Search - Type: $searchType, Query: $query");
+        
+        if (empty($searchType) || empty($query)) {
+            error_log("GUS Search - Missing parameters: type=$searchType, query=$query");
+            http_response_code(400);
+            echo json_encode(['error' => 'Type and query parameters are required']);
+            return;
+        }
+        
+        // Obecnie obsługujemy tylko NIP (ten)
+        if ($searchType !== 'ten') {
+            error_log("GUS Search - Unsupported search type: $searchType (only 'ten' is supported)");
+            http_response_code(400);
+            echo json_encode(['error' => 'Only NIP (ten) search is currently supported']);
+            return;
+        }
+        
+        // Usuń wszystkie znaki poza cyframi
+        $nip = preg_replace('/[^0-9]/', '', $query);
+        
+        // Walidacja NIP
+        if (strlen($nip) !== 10) {
+            error_log("GUS Search - Invalid NIP length: " . strlen($nip));
+            http_response_code(400);
+            echo json_encode(['error' => 'NIP must have 10 digits']);
+            return;
+        }
+        
+        // Pobierz dane z API Ministerstwa Finansów
+        error_log("GUS Search - Fetching data for NIP: $nip");
+        $companyData = getCompanyDataByNIP($nip);
+        
+        if ($companyData === null) {
+            error_log("GUS Search - No data found for NIP: $nip");
+            http_response_code(404);
+            echo json_encode(['warning' => 'No data found for the given NIP']);
+            return;
+        }
+        
+        // Zwróć dane w formacie zgodnym z oczekiwanym przez frontend
+        error_log("GUS Search - SUCCESS: Found company: " . ($companyData['name'] ?? 'Unknown'));
+        http_response_code(200);
+        echo json_encode([
+            'success' => true,
+            'data' => [$companyData], // Zwracamy jako tablicę dla kompatybilności
+            'count' => 1
+        ]);
+        
+    } catch (Exception $e) {
+        error_log("GUS Search - EXCEPTION: " . $e->getMessage());
+        $code = 500;
+        if ($e->getMessage() === 'Nieprawidłowy NIP.' || strpos($e->getMessage(), 'NIP') !== false) {
+             $code = 400; // Client error like Invalid NIP
+        }
+        http_response_code($code);
+        echo json_encode(['error' => $e->getMessage()]);
+    }
+}
+
 function handle_login() {
     global $jwt_secret_key, $jwt_expire_time, $jwt_algorithm;
     
@@ -1751,165 +1939,7 @@ function handle_update_client($id) {
     }
 }
 
-function getCompanyDataByNIP(string $nip): ?array {
-    // Usuń wszystkie znaki poza cyframi
-    $nip = preg_replace('/[^0-9]/', '', $nip);
-    
-    // Walidacja NIP (musi mieć 10 cyfr)
-    if (strlen($nip) !== 10) {
-        return null;
-    }
-    
-    try {
-        // Użyj API Ministerstwa Finansów - publiczne API, nie wymaga klucza
-        $url = "https://wl-api.mf.gov.pl/api/search/nip/{$nip}?date=" . date('Y-m-d');
-        
-        $options = [
-            'http' => [
-                'method' => 'GET',
-                'header' => 'Accept: application/json',
-                'timeout' => 10
-            ],
-            'ssl' => [
-                'verify_peer' => false,
-                'verify_peer_name' => false
-            ]
-        ];
-        
-        $context = stream_context_create($options);
-        $response = @file_get_contents($url, false, $context);
-        
-        if ($response === false) {
-            error_log("GUS Search - Failed to fetch from MF API for NIP: $nip");
-            return null;
-        }
-        
-        $data = json_decode($response, true);
-        
-        if (!isset($data['result']['subject'])) {
-            error_log("GUS Search - No subject in response for NIP: $nip");
-            return null;
-        }
-        
-        $subject = $data['result']['subject'];
-        
-        // Parsuj adres - API zwraca jako string: "ULICA NR, KOD MIASTO"
-        $address = '';
-        $city = '';
-        $postalCode = '';
-        
-        if (isset($subject['workingAddress']) && !empty($subject['workingAddress'])) {
-            $fullAddress = $subject['workingAddress'];
-            
-            // Format: "ZAGAJNIKOWA 57, 51-523 WROCŁAW"
-            // Rozdziel po przecinku
-            $parts = explode(',', $fullAddress);
-            
-            if (count($parts) >= 2) {
-                // Część 1: ulica i numer
-                $address = trim($parts[0]);
-                
-                // Część 2: kod pocztowy i miasto
-                $cityPart = trim($parts[1]);
-                
-                // Wyciągnij kod pocztowy (format: XX-XXX)
-                if (preg_match('/(\d{2}-\d{3})\s+(.+)/', $cityPart, $matches)) {
-                    $postalCode = $matches[1];
-                    $city = trim($matches[2]);
-                } else {
-                    // Jeśli nie ma kodu, cała część to miasto
-                    $city = $cityPart;
-                }
-            } else {
-                // Jeśli nie ma przecinka, cały adres
-                $address = $fullAddress;
-            }
-        }
-        
-        return [
-            'name' => $subject['name'] ?? '',
-            'lastname' => $subject['name'] ?? '', // Dla kompatybilności z LMS
-            'nip' => $nip,
-            'ten' => $nip, // Dla kompatybilności z LMS
-            'regon' => $subject['regon'] ?? '',
-            'address' => $address,
-            'city' => $city,
-            'postal_code' => $postalCode,
-            'location_street_name' => $address, // Dla kompatybilności z LMS
-            'location_city_name' => $city, // Dla kompatybilności z LMS
-            'location_zip' => $postalCode, // Dla kompatybilności z LMS
-            'status' => $subject['statusVat'] ?? 'Nieznany',
-        ];
-        
-    } catch (Exception $e) {
-        error_log("GUS Search - Exception: " . $e->getMessage());
-        return null;
-    }
-}
 
-function handle_gus_search() {
-    global $DB, $auth, $SYSLOG, $LMS;
-    api_check_permission('customer_management');
-    
-    try {
-        $searchType = $_GET['type'] ?? '';
-        $query = $_GET['query'] ?? '';
-        
-        // Logowanie dla debugowania
-        error_log("GUS Search - Type: $searchType, Query: $query");
-        
-        if (empty($searchType) || empty($query)) {
-            error_log("GUS Search - Missing parameters: type=$searchType, query=$query");
-            http_response_code(400);
-            echo json_encode(['error' => 'Type and query parameters are required']);
-            return;
-        }
-        
-        // Obecnie obsługujemy tylko NIP (ten)
-        if ($searchType !== 'ten') {
-            error_log("GUS Search - Unsupported search type: $searchType (only 'ten' is supported)");
-            http_response_code(400);
-            echo json_encode(['error' => 'Only NIP (ten) search is currently supported']);
-            return;
-        }
-        
-        // Usuń wszystkie znaki poza cyframi
-        $nip = preg_replace('/[^0-9]/', '', $query);
-        
-        // Walidacja NIP
-        if (strlen($nip) !== 10) {
-            error_log("GUS Search - Invalid NIP length: " . strlen($nip));
-            http_response_code(400);
-            echo json_encode(['error' => 'NIP must have 10 digits']);
-            return;
-        }
-        
-        // Pobierz dane z API Ministerstwa Finansów
-        error_log("GUS Search - Fetching data for NIP: $nip");
-        $companyData = getCompanyDataByNIP($nip);
-        
-        if ($companyData === null) {
-            error_log("GUS Search - No data found for NIP: $nip");
-            http_response_code(404);
-            echo json_encode(['warning' => 'No data found for the given NIP']);
-            return;
-        }
-        
-        // Zwróć dane w formacie zgodnym z oczekiwanym przez frontend
-        error_log("GUS Search - SUCCESS: Found company: " . ($companyData['name'] ?? 'Unknown'));
-        http_response_code(200);
-        echo json_encode([
-            'success' => true,
-            'data' => [$companyData], // Zwracamy jako tablicę dla kompatybilności
-            'count' => 1
-        ]);
-        
-    } catch (Exception $e) {
-        error_log("GUS Search - EXCEPTION: " . $e->getMessage() . " in " . $e->getFile() . ":" . $e->getLine());
-        http_response_code(500);
-        echo json_encode(['error' => 'Error searching GUS: ' . $e->getMessage()]);
-    }
-}
 
 /**
  * Toggle node access (connected/disconnected)

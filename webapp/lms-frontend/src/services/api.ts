@@ -1,5 +1,5 @@
 // API URL - backend jest na lms.kobas.pl, frontend na mobilelms.kobas.pl
-const API_URL = import.meta.env.VITE_API_URL || '/api';
+const API_URL = import.meta.env.VITE_API_URL || 'https://lms.kobas.pl/api';
 
 type QueryParams = Record<string, string | number | boolean | undefined>;
 type Payload = Record<string, unknown>;

@@ -34,5 +34,5 @@ export default defineConfig({
       }
     })
   ],
-  base: '/app/', // Frontend jest w podkatalogu /app/
+  base: '/', // Frontend jest na root domain (mobilelms.kobas.pl)
 })
