@@ -225,24 +225,24 @@ const EventDetail: React.FC = () => {
           </div>
           <h1 className="mt-3 mb-3">{event.title}</h1>
           <div className="d-grid gap-2">
-            <div className="d-flex align-center gap-2">
+            <div className="d-flex align-center gap-2 text-secondary">
               <FaClock />
-              <span>{formatTimeRange(event)}</span>
+              <span className="text-primary">{formatTimeRange(event)}</span>
             </div>
-            <div className="d-flex align-center gap-2">
+            <div className="d-flex align-center gap-2 text-secondary">
               <FaCalendarAlt />
-              <span>{formatDateOnly(event.date)}</span>
+              <span className="text-primary">{formatDateOnly(event.date)}</span>
             </div>
             {event.customername ? (
-              <div className="d-flex align-center gap-2">
+              <div className="d-flex align-center gap-2 text-secondary">
                 <FaUser />
-                <span>{event.customername}</span>
+                <span className="text-primary">{event.customername}</span>
               </div>
             ) : null}
             {(event.location || event.customerlocation) ? (
-              <div className="d-flex align-center gap-2">
+              <div className="d-flex align-center gap-2 text-secondary">
                 <FaMapMarkerAlt />
-                <span>{event.location || event.customerlocation}</span>
+                <span className="text-primary">{event.location || event.customerlocation}</span>
               </div>
             ) : null}
           </div>
@@ -291,7 +291,7 @@ const EventDetail: React.FC = () => {
           <Card>
             <CardBody>
               <h3>Opis</h3>
-              <p className="m-0 whitespace-pre-wrap">{event.description}</p>
+              <p className="m-0 whitespace-pre-wrap text-primary">{event.description}</p>
             </CardBody>
           </Card>
         ) : null}

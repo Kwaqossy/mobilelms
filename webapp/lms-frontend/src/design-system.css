@@ -940,3 +940,28 @@ body {
 .h-100 {
   height: 100%;
 }
+
+/* ===== TEXT COLOR UTILITIES ===== */
+.text-primary {
+  color: var(--color-text-primary) !important;
+}
+
+.text-secondary {
+  color: var(--color-text-secondary) !important;
+}
+
+.text-error {
+  color: var(--color-error) !important;
+}
+
+.text-success {
+  color: var(--color-success) !important;
+}
+
+.text-warning {
+  color: var(--color-warning) !important;
+}
+
+.text-brand {
+  color: var(--color-primary) !important;
+}
