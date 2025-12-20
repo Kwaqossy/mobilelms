@@ -256,68 +256,69 @@ const EventDetail: React.FC = () => {
       ) : null}
 
       <div className="d-grid gap-4 mt-4">
-        <Card>
-          <CardBody>
-            <h3>Powiązania</h3>
-            <div className="d-grid gap-2">
-              {event.customerid ? (
-                <Link to={`/clients/${event.customerid}`} className="text-primary text-decoration-none">
-                  Klient: {event.customername || `ID ${event.customerid}`}
-                </Link>
-              ) : (
-                <span>Klient: brak</span>
-              )}
-              {event.nodeid ? (
-                <Link to={`/nodes/${event.nodeid}`} className="text-primary text-decoration-none">
-                  Node: {event.node_name || `ID ${event.nodeid}`}
-                </Link>
-              ) : (
-                <span>Node: brak</span>
-              )}
-              {event.netnodeid ? <span>Netnode: {event.netnode_name || `ID ${event.netnodeid}`}</span> : <span>Netnode: brak</span>}
-              {event.netdevid ? <span>Netdev: {event.netdevice_name || `ID ${event.netdevid}`}</span> : <span>Netdev: brak</span>}
-              {event.ticketid ? (
-                <Link to={`/tickets/${event.ticketid}`} className="text-primary text-decoration-none">
-                  Zgłoszenie: #{event.ticketid}
-                </Link>
-              ) : (
-                <span>Zgłoszenie: brak</span>
-              )}
-            </div>
-          </CardBody>
-        </Card>
+        {(event.customerid || event.nodeid || event.netnodeid || event.netdevid || event.ticketid) ? (
+          <Card>
+            <CardBody>
+              <h3>Powiązania</h3>
+              <div className="d-grid gap-2">
+                {event.customerid ? (
+                  <Link to={`/clients/${event.customerid}`} className="text-primary text-decoration-none">
+                    Klient: {event.customername || `ID ${event.customerid}`}
+                  </Link>
+                ) : null}
+                {event.nodeid ? (
+                  <Link to={`/nodes/${event.nodeid}`} className="text-primary text-decoration-none">
+                    Node: {event.node_name || `ID ${event.nodeid}`}
+                  </Link>
+                ) : null}
+                {event.netnodeid ? <span>Netnode: {event.netnode_name || `ID ${event.netnodeid}`}</span> : null}
+                {event.netdevid ? <span>Netdev: {event.netdevice_name || `ID ${event.netdevid}`}</span> : null}
+                {event.ticketid ? (
+                  <Link to={`/tickets/${event.ticketid}`} className="text-primary text-decoration-none">
+                    Zgłoszenie: #{event.ticketid}
+                  </Link>
+                ) : null}
+              </div>
+            </CardBody>
+          </Card>
+        ) : null}
+      </div>
 
-        {event.description ? (
+
+      {
+        event.description ? (
           <Card>
             <CardBody>
               <h3>Opis</h3>
               <p className="m-0 whitespace-pre-wrap text-primary">{event.description}</p>
             </CardBody>
           </Card>
-        ) : null}
+        ) : null
+      }
 
-        <Card>
-          <CardBody>
-            <h3>Notatka</h3>
-            <textarea
-              className="input"
-              style={{ minHeight: '120px' }}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              disabled={!event.can_modify || actionLoading}
-            />
-            <Button
-              variant="primary"
-              onClick={handleSaveNote}
-              disabled={!event.can_modify || actionLoading}
-              className="mt-3"
-            >
-              Zapisz notatkę
-            </Button>
-          </CardBody>
-        </Card>
+      < Card >
+        <CardBody>
+          <h3>Notatka</h3>
+          <textarea
+            className="input"
+            style={{ minHeight: '120px' }}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            disabled={!event.can_modify || actionLoading}
+          />
+          <Button
+            variant="primary"
+            onClick={handleSaveNote}
+            disabled={!event.can_modify || actionLoading}
+            className="mt-3"
+          >
+            Zapisz notatkę
+          </Button>
+        </CardBody>
+      </Card >
 
-        {event.phones && event.phones.length > 0 ? (
+      {
+        event.phones && event.phones.length > 0 ? (
           <Card>
             <CardBody>
               <h3>Kontakt</h3>
@@ -329,9 +330,11 @@ const EventDetail: React.FC = () => {
               ))}
             </CardBody>
           </Card>
-        ) : null}
+        ) : null
+      }
 
-        {assignedUsers.length ? (
+      {
+        assignedUsers.length ? (
           <Card>
             <CardBody>
               <h3>Przypisani</h3>
@@ -342,56 +345,56 @@ const EventDetail: React.FC = () => {
               </ul>
             </CardBody>
           </Card>
-        ) : null}
+        ) : null
+      }
 
-        <Card>
-          <CardBody>
-            <h3>Akcje</h3>
-            <div className="d-grid gap-3">
-              <Button
-                variant={event.closed ? 'success' : 'secondary'}
-                onClick={handleCloseOpen}
-                disabled={!event.can_modify || actionLoading}
-              >
-                {event.closed ? 'Otwórz zdarzenie' : 'Zamknij zdarzenie'}
-              </Button>
-              <Button
-                variant={event.assigned_to_me ? 'secondary' : 'primary'}
-                onClick={handleAssignToggle}
-                disabled={!event.can_modify || actionLoading}
-              >
-                {event.assigned_to_me ? 'Odepnij mnie' : 'Przypisz mnie'}
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={() => navigate(`/timetable/${event.id}/edit`)}
-                disabled={!event.can_modify || actionLoading}
-              >
-                Edytuj zdarzenie
-              </Button>
-              <Button
-                variant="error"
-                onClick={handleDelete}
-                disabled={!event.can_modify || actionLoading}
-              >
-                <FaTrash /> Usuń zdarzenie
-              </Button>
-            </div>
-          </CardBody>
-        </Card>
+      <Card>
+        <CardBody>
+          <h3>Akcje</h3>
+          <div className="d-grid gap-3">
+            <Button
+              variant={event.closed ? 'success' : 'secondary'}
+              onClick={handleCloseOpen}
+              disabled={!event.can_modify || actionLoading}
+            >
+              {event.closed ? 'Otwórz zdarzenie' : 'Zamknij zdarzenie'}
+            </Button>
+            <Button
+              variant={event.assigned_to_me ? 'secondary' : 'primary'}
+              onClick={handleAssignToggle}
+              disabled={!event.can_modify || actionLoading}
+            >
+              {event.assigned_to_me ? 'Odepnij mnie' : 'Przypisz mnie'}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => navigate(`/timetable/${event.id}/edit`)}
+              disabled={!event.can_modify || actionLoading}
+            >
+              Edytuj zdarzenie
+            </Button>
+            <Button
+              variant="error"
+              onClick={handleDelete}
+              disabled={!event.can_modify || actionLoading}
+            >
+              <FaTrash /> Usuń zdarzenie
+            </Button>
+          </div>
+        </CardBody>
+      </Card>
 
-        <Card>
-          <CardBody>
-            <h3>Metadane</h3>
-            <div className="d-grid gap-2 text-sm">
-              <div>Utworzono: {formatDateTime(event.creationdate || 0)}</div>
-              {event.username ? <div>Autor: {event.username}</div> : null}
-              {event.modusername ? <div>Ostatnia modyfikacja: {event.modusername}</div> : null}
-              {event.closedusername ? <div>Zamknięte przez: {event.closedusername}</div> : null}
-            </div>
-          </CardBody>
-        </Card>
-      </div>
+      <Card>
+        <CardBody>
+          <h3>Metadane</h3>
+          <div className="d-grid gap-2 text-sm">
+            <div>Utworzono: {formatDateTime(event.creationdate || 0)}</div>
+            {event.username ? <div>Autor: {event.username}</div> : null}
+            {event.modusername ? <div>Ostatnia modyfikacja: {event.modusername}</div> : null}
+            {event.closedusername ? <div>Zamknięte przez: {event.closedusername}</div> : null}
+          </div>
+        </CardBody>
+      </Card>
     </div>
   );
 };
