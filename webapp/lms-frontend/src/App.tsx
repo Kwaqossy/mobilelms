@@ -17,6 +17,9 @@ import AddNodeFormNew from './components/nodes/AddNodeFormNew';
 import MapView from './components/maps/MapView';
 
 import CustomerEdit from './components/CustomerEdit';
+import TimetableList from './components/timetable/TimetableList';
+import EventDetail from './components/timetable/EventDetail';
+import EventForm from './components/timetable/EventForm';
 
 function App() {
   return (
@@ -32,6 +35,10 @@ function App() {
         <Route path="/clients/:id/add-node-old" element={<AddNodeForm />} />
         <Route path="/tickets" element={<TicketList />} />
         <Route path="/tickets/:id" element={<TicketDetail />} />
+        <Route path="/timetable" element={<TimetableList />} />
+        <Route path="/timetable/new" element={<EventForm />} />
+        <Route path="/timetable/:id" element={<EventDetail />} />
+        <Route path="/timetable/:id/edit" element={<EventForm />} />
         <Route path="/nodes" element={<NodeList />} />
         <Route path="/nodes/:id" element={<NodeDetail />} />
         <Route path="/map" element={<MapView />} />

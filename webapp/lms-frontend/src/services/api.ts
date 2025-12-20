@@ -427,6 +427,276 @@ export const api = {
     return res.json();
   },
 
+  // Timetable
+  getEvents: async (params: QueryParams = {}) => {
+    const query = toSearchParams(params).toString();
+    const res = await fetchWithAuth(`${API_URL}/events?${query}`, {
+      headers: getHeaders(),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to fetch events');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(res.status === 401 ? 'Unauthorized' : 'Failed to fetch events');
+        }
+        throw e;
+      }
+    }
+    return res.json();
+  },
+  getEvent: async (id: number | string) => {
+    const res = await fetchWithAuth(`${API_URL}/events/${id}`, {
+      headers: getHeaders(),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to fetch event');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(res.status === 401 ? 'Unauthorized' : 'Failed to fetch event');
+        }
+        throw e;
+      }
+    }
+    return res.json();
+  },
+  createEvent: async (data: Payload) => {
+    const res = await fetchWithAuth(`${API_URL}/events`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(data),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to create event');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(res.status === 401 ? 'Unauthorized' : 'Failed to create event');
+        }
+        throw e;
+      }
+    }
+    return res.json();
+  },
+  updateEvent: async (id: number | string, data: Payload) => {
+    const res = await fetchWithAuth(`${API_URL}/events/${id}`, {
+      method: 'PUT',
+      headers: getHeaders(),
+      body: JSON.stringify(data),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to update event');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(res.status === 401 ? 'Unauthorized' : 'Failed to update event');
+        }
+        throw e;
+      }
+    }
+    return res.json();
+  },
+  closeEvent: async (id: number | string) => {
+    const res = await fetchWithAuth(`${API_URL}/events/${id}/close`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({}),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to close event');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(res.status === 401 ? 'Unauthorized' : 'Failed to close event');
+        }
+        throw e;
+      }
+    }
+    return res.json();
+  },
+  openEvent: async (id: number | string) => {
+    const res = await fetchWithAuth(`${API_URL}/events/${id}/open`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({}),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to open event');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(res.status === 401 ? 'Unauthorized' : 'Failed to open event');
+        }
+        throw e;
+      }
+    }
+    return res.json();
+  },
+  assignEvent: async (id: number | string, userId?: number) => {
+    const res = await fetchWithAuth(`${API_URL}/events/${id}/assign`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(userId ? { userid: userId } : {}),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to assign event');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(res.status === 401 ? 'Unauthorized' : 'Failed to assign event');
+        }
+        throw e;
+      }
+    }
+    return res.json();
+  },
+  unassignEvent: async (id: number | string, userId?: number) => {
+    const res = await fetchWithAuth(`${API_URL}/events/${id}/unassign`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(userId ? { userid: userId } : {}),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to unassign event');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(res.status === 401 ? 'Unauthorized' : 'Failed to unassign event');
+        }
+        throw e;
+      }
+    }
+    return res.json();
+  },
+  addEventNote: async (id: number | string, note: string) => {
+    const res = await fetchWithAuth(`${API_URL}/events/${id}/note`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ note }),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to save note');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(res.status === 401 ? 'Unauthorized' : 'Failed to save note');
+        }
+        throw e;
+      }
+    }
+    return res.json();
+  },
+  deleteEvent: async (id: number | string) => {
+    const res = await fetchWithAuth(`${API_URL}/events/${id}`, {
+      method: 'DELETE',
+      headers: getHeaders(),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to delete event');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(res.status === 401 ? 'Unauthorized' : 'Failed to delete event');
+        }
+        throw e;
+      }
+    }
+    return res.json();
+  },
+  getEventTypes: async () => {
+    const res = await fetchWithAuth(`${API_URL}/event-types`, {
+      headers: getHeaders(),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to fetch event types');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(res.status === 401 ? 'Unauthorized' : 'Failed to fetch event types');
+        }
+        throw e;
+      }
+    }
+    return res.json();
+  },
+  getUsers: async () => {
+    const res = await fetchWithAuth(`${API_URL}/users`, {
+      headers: getHeaders(),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to fetch users');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(res.status === 401 ? 'Unauthorized' : 'Failed to fetch users');
+        }
+        throw e;
+      }
+    }
+    return res.json();
+  },
+  getUserGroups: async () => {
+    const res = await fetchWithAuth(`${API_URL}/usergroups`, {
+      headers: getHeaders(),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to fetch user groups');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(res.status === 401 ? 'Unauthorized' : 'Failed to fetch user groups');
+        }
+        throw e;
+      }
+    }
+    return res.json();
+  },
+  getDivisions: async () => {
+    const res = await fetchWithAuth(`${API_URL}/divisions`, {
+      headers: getHeaders(),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to fetch divisions');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(res.status === 401 ? 'Unauthorized' : 'Failed to fetch divisions');
+        }
+        throw e;
+      }
+    }
+    return res.json();
+  },
+
   // Global Search
   globalSearch: async (query: string, types?: ('customer' | 'node' | 'ticket')[], limit?: number) => {
     const params = new URLSearchParams({ q: query });
