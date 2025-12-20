@@ -2430,7 +2430,8 @@ function handle_get_map_data() {
                 n.longitude AS lon,
                 n.linktype,
                 n.linktechnology,
-                n.netdev
+                n.netdev,
+                n.ownerid
             FROM vnodes n
             WHERE n.latitude IS NOT NULL
                 AND n.longitude IS NOT NULL

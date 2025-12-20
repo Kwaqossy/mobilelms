@@ -66,6 +66,8 @@ export interface MapNode {
   linktechnologyname: string;
   url?: string;
   comment?: string;
+  ownerid?: number;
+  netdev?: number;
 }
 
 // Waypoint for link path

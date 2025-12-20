@@ -204,6 +204,7 @@ export function NetworkMap({
             device={device}
             onPing={handlePing}
             onClick={handleDeviceClick}
+            allNodes={data?.nodes}
           />
         ))}
 
