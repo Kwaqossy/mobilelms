@@ -518,6 +518,8 @@ if ($route === '/login' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     handle_create_client();
 } elseif (preg_match('/^\/clients\/(\d+)$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'GET') {
     handle_get_client_details($matches[1]);
+} elseif (preg_match('/^\/clients\/(\d+)$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'PUT') {
+    handle_update_client($matches[1]);
 } elseif (preg_match('/^\/clients\/(\d+)\/contacts$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'POST') {
     handle_add_client_contact($matches[1]);
 } elseif (preg_match('/^\/clients\/(\d+)\/nodes$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -997,10 +999,27 @@ function handle_get_client_details($client_id) {
             n.id, 
             n.name, 
             INET_NTOA(n.ipaddr) AS ip_address, 
-            vnm.mac 
+            vnm.mac,
+            n.access,
+            n.warning,
+            n.lastonline,
+            n.info
         FROM nodes n 
         LEFT JOIN vnodes_mac vnm ON n.id = vnm.nodeid 
         WHERE n.ownerid = ?", [$client_id]);
+        
+        if ($nodes) {
+            $now = time();
+            foreach ($nodes as &$node) {
+                // Konwersja typów numerycznych
+                $node['access'] = (int)$node['access'];
+                $node['warning'] = (int)$node['warning'];
+                $node['lastonline'] = (int)$node['lastonline'];
+                
+                // Status online (15 minut)
+                $node['online'] = $node['lastonline'] && ($now - $node['lastonline']) < 900;
+            }
+        }
         $client['nodes'] = $nodes ?: [];
         
         // Pobierz kontakty
@@ -1516,9 +1535,177 @@ function handle_dashboard_stats() {
 }
 
 /**
- * Pobiera dane firmy z API Ministerstwa Finansów po numerze NIP
- * Używa wl-api.mf.gov.pl - nie wymaga klucza API
- */
+function handle_update_client($id) {
+    global $DB, $auth, $SYSLOG, $CUSTOMERFLAGS;
+    
+    // Inicjalizacja komponentów LMS
+    init_lms_components();
+
+    // Stałe kontaktów
+    if (!defined('CONTACT_EMAIL')) define('CONTACT_EMAIL', 8);
+    if (!defined('CONTACT_LANDLINE')) define('CONTACT_LANDLINE', 4);
+    if (!defined('CONTACT_MOBILE')) define('CONTACT_MOBILE', 1);
+
+    $input = json_decode(file_get_contents('php://input'), true);
+
+    // Sprawdź czy klient istnieje
+    $exists = $DB->GetOne('SELECT id FROM customers WHERE id = ?', [$id]);
+    if (!$exists) {
+        send_error(404, 'Client not found');
+    }
+
+    // Pobierz aktualne dane klienta, aby uzupełnić brakujące pola
+    $customerManager = new LMSCustomerManager($DB, $auth, null, $SYSLOG);
+    $currentData = $customerManager->GetCustomer($id);
+
+    // Przygotuj dane do aktualizacji
+    // Mapuj pola wejściowe na format LMS, jeśli nie podano, użyj aktualnych lub pustych
+    $data = [
+        'id' => $id,
+        'name' => $input['name'] ?? $currentData['name'],
+        'lastname' => $input['lastname'] ?? $currentData['lastname'],
+        'status' => $input['status'] ?? $currentData['status'],
+        'type' => $input['type'] ?? $currentData['type'],
+        'ten' => $input['taxid'] ?? $input['ten'] ?? $currentData['ten'], // NIP
+        'ssn' => $input['ssn'] ?? $currentData['ssn'], // PESEL
+        'regon' => $input['regon'] ?? $currentData['regon'],
+        'notes' => $input['notes'] ?? $currentData['notes'],
+        'info' => $input['info'] ?? $currentData['info'],
+        'message' => $input['message'] ?? $currentData['message'],
+        'pin' => $input['pin'] ?? $currentData['pin'],
+        
+        // Pola wymagane przez customerUpdate, nawet jeśli puste/domyślne
+        'altname' => $input['altname'] ?? $currentData['altname'],
+        'ict' => $input['ict'] ?? $currentData['ict'] ?? 0,
+        'icn' => $input['icn'] ?? $currentData['icn'],
+        'icexpires' => $input['icexpires'] ?? $currentData['icexpires'],
+        'rbename' => $input['rbename'] ?? $currentData['rbename'],
+        'rbe' => $input['rbe'] ?? $currentData['rbe'],
+        'cutoffstop' => $input['cutoffstop'] ?? $currentData['cutoffstop'],
+        'divisionid' => $input['divisionid'] ?? $currentData['divisionid'],
+        'paytime' => $input['paytime'] ?? $currentData['paytime'],
+        'paytype' => $input['paytype'] ?? $currentData['paytype'],
+        'flags' => $input['flags'] ?? [], // TODO: Obsługa flag
+        'origin' => $input['origin'] ?? $currentData['origin'],
+        'documentmemo' => $input['documentmemo'] ?? $currentData['documentmemo'],
+        'consents' => $input['consents'] ?? [], // TODO: Obsługa zgód
+        'addresses' => []
+    ];
+
+    // Walidacja
+    if (empty($data['lastname'])) {
+        send_error(400, 'Lastname/Name is required');
+    }
+
+    // Obsługa adresów
+    // W tej prostej wersji obsługujemy edycję głównego adresu (Billing)
+    // Jeśli w input jest 'address', aktualizujemy adres billingowy
+    
+    // Pobierz aktualne adresy
+    $currentAddresses = $customerManager->getCustomerAddresses($id);
+    
+    // Znajdź ID adresu billingowego lub stwórz nowy
+    $billingAddressId = null;
+    foreach ($currentAddresses as $addr) {
+        if ($addr['location_address_type'] == 1) { // 1 = BILLING_ADDRESS
+            $billingAddressId = $addr['address_id'];
+            break;
+        }
+    }
+
+    $addressInput = $input['address'] ?? null;
+    if ($addressInput) {
+        $addressData = [
+            'location_address_type' => 1, // BILLING
+            'location_zip' => $addressInput['zip'] ?? '',
+            'location_city_name' => $addressInput['city'] ?? '',
+            'location_street_name' => $addressInput['street'] ?? '',
+            'location_house' => $addressInput['house'] ?? '',
+            'location_flat' => $addressInput['flat'] ?? '',
+            'location_country_id' => 1, // Default Poland
+        ];
+
+        if ($billingAddressId) {
+            $addressData['address_id'] = $billingAddressId;
+        }
+
+        $data['addresses'][] = $addressData;
+    } else {
+        // Jeśli nie przesłano adresu, zachowaj istniejące (technicznie customerUpdate wymaga przesłania adresów,
+        // inaczej te nieprzesłane mogą zostać usunięte w zależności od implementacji, tutaj customerUpdate
+        // usuwa stare adresy których nie ma w nowych. Więc musimy przepisać stare jeśli ich nie zmieniamy)
+        // DLA UPROSZCZENIA MVP: Zakładamy, że frontend zawsze wysyła adres przy edycji.
+        // Jeśli jednak nie wysłał, wstawiamy obecne.
+         foreach ($currentAddresses as $addr) {
+             // Mapowanie formatu z DB na format do zapisu
+             $data['addresses'][] = [
+                 'address_id' => $addr['address_id'],
+                 'location_address_type' => $addr['location_address_type'],
+                 'location_zip' => $addr['location_zip'],
+                 'location_city_name' => $addr['location_city_name'],
+                 'location_street_name' => $addr['location_street_name'],
+                 'location_house' => $addr['location_house'],
+                 'location_flat' => $addr['location_flat'],
+                 // ... inne pola jeśli potrzebne
+             ];
+         }
+    }
+
+    try {
+        $DB->BeginTrans();
+        
+        // 1. Aktualizacja danych klienta i adresów
+        $customerManager->customerUpdate($data);
+
+        // 2. Synchronizacja kontaktów
+        if (isset($input['contacts']) && is_array($input['contacts'])) {
+            // Pobierz aktualne kontakty z bazy
+            $existingContacts = $DB->GetAll('SELECT id FROM customercontacts WHERE customerid = ?', [$id]);
+            $existingIds = array_column($existingContacts, 'id');
+            
+            $incomingIds = [];
+
+            foreach ($input['contacts'] as $contact) {
+                $contactId = $contact['id'] ?? null;
+                $val = $contact['contact'] ?? '';
+                $type = $contact['type'] ?? 8; // Default email
+                $name = $contact['name'] ?? '';
+
+                if (empty($val)) continue;
+
+                if ($contactId && in_array($contactId, $existingIds)) {
+                    // Update
+                    $DB->Execute('UPDATE customercontacts SET contact = ?, type = ?, name = ? WHERE id = ?',
+                        [$val, $type, $name, $contactId]
+                    );
+                    $incomingIds[] = $contactId;
+                } else {
+                    // Insert
+                    $DB->Execute('INSERT INTO customercontacts (customerid, type, contact, name) VALUES (?, ?, ?, ?)',
+                        [$id, $type, $val, $name]
+                    );
+                    // Nowe ID nie musi być śledzone do usuwania, bo i tak nie ma go w existingIds
+                }
+            }
+
+            // Delete missing contacts
+            $toDelete = array_diff($existingIds, $incomingIds);
+            if (!empty($toDelete)) {
+                $DB->Execute('DELETE FROM customercontacts WHERE id IN (' . implode(',', $toDelete) . ')');
+            }
+        }
+
+        $DB->CommitTrans();
+        
+        http_response_code(200);
+        echo json_encode(['message' => 'Client updated successfully']);
+
+    } catch (Exception $e) {
+        $DB->RollbackTrans();
+        send_error(500, 'Update failed: ' . $e->getMessage());
+    }
+}
+
 function getCompanyDataByNIP(string $nip): ?array {
     // Usuń wszystkie znaki poza cyframi
     $nip = preg_replace('/[^0-9]/', '', $nip);
