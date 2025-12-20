@@ -7,7 +7,7 @@ const MapView: React.FC = () => {
       <NetworkMap
         height="100%"
         showFilters={true}
-        showLegend={true}
+        showLegend={false}
         autoRefresh={true}
       />
     </div>

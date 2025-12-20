@@ -9,7 +9,7 @@ import AppShell from './components/layout/AppShell';
 import TicketList from './components/tickets/TicketList';
 import TicketDetail from './components/tickets/TicketDetail';
 
-import ClientAddWizard from './components/clients/ClientAddWizardNew';
+import ClientAddWizard from './components/clients/ClientAddWizard';
 
 import NodeList from './components/nodes/NodeList';
 import NodeDetail from './components/nodes/NodeDetail';

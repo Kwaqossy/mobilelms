@@ -61,7 +61,7 @@ export function NetworkMap({
   showLegend = true,
   autoRefresh = true,
 }: NetworkMapProps) {
-  const { data, loading, error, refresh, lastUpdate } = useMapData({ autoRefresh });
+  const { data, loading, error, refresh } = useMapData({ autoRefresh });
   const [filters, setFilters] = useState<MapFiltersType>(defaultMapFilters);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [pingHost, setPingHost] = useState<string | null>(null);
@@ -218,52 +218,58 @@ export function NetworkMap({
         ))}
       </MapContainer>
 
-      {/* Controls */}
+      {/* Controls - minimalistic mobile design */}
       <div
         style={{
           position: 'absolute',
-          top: '10px',
-          left: '10px',
+          top: '8px',
+          left: '8px',
           zIndex: 1000,
           display: 'flex',
           flexDirection: 'column',
-          gap: '8px',
+          gap: '6px',
         }}
       >
-        <div style={{ display: 'flex', gap: '8px' }}>
+        <div style={{ display: 'flex', gap: '6px' }}>
           <button
             onClick={refresh}
             disabled={loading}
             style={{
-              padding: '8px 14px',
+              padding: '10px 16px',
               background: 'white',
-              border: '1px solid #ccc',
-              borderRadius: '4px',
+              border: 'none',
+              borderRadius: '8px',
               cursor: loading ? 'wait' : 'pointer',
-              fontSize: '13px',
-              fontWeight: '500',
-              boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
+              fontSize: '14px',
+              fontWeight: '600',
+              boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+              minWidth: '44px',
+              minHeight: '44px',
             }}
+            title="Odśwież mapę"
           >
-            {loading ? '🔄 Odswiezanie...' : '🔄 Odswiez'}
+            {loading ? '🔄' : '🔄'}
           </button>
 
           {showFilters && (
             <button
               onClick={() => setFiltersOpen(!filtersOpen)}
               style={{
-                padding: '8px 14px',
+                padding: '10px 16px',
                 background: filtersOpen ? '#2196f3' : 'white',
-                color: filtersOpen ? 'white' : 'black',
-                border: '1px solid #ccc',
-                borderRadius: '4px',
+                color: filtersOpen ? 'white' : '#333',
+                border: 'none',
+                borderRadius: '8px',
                 cursor: 'pointer',
-                fontSize: '13px',
-                fontWeight: '500',
-                boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
+                fontSize: '14px',
+                fontWeight: '600',
+                boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+                minWidth: '44px',
+                minHeight: '44px',
               }}
+              title="Filtry"
             >
-              ⚙️ Filtry
+              ⚙️
             </button>
           )}
         </div>
@@ -278,59 +284,42 @@ export function NetworkMap({
               showOnlyOffline: false,
             }))}
             style={{
-              padding: '8px 14px',
-              background: filters.showOnlyProblems ? '#ff5722' : '#fff3cd',
-              color: filters.showOnlyProblems ? 'white' : '#856404',
-              border: filters.showOnlyProblems ? '2px solid #ff5722' : '2px solid #ffc107',
-              borderRadius: '4px',
+              padding: '10px 16px',
+              background: filters.showOnlyProblems ? '#f44336' : 'white',
+              color: filters.showOnlyProblems ? 'white' : '#f44336',
+              border: 'none',
+              borderRadius: '8px',
               cursor: 'pointer',
-              fontSize: '13px',
-              fontWeight: 'bold',
-              boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
+              fontSize: '14px',
+              fontWeight: '700',
+              boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+              minWidth: '44px',
+              minHeight: '44px',
             }}
+            title={`Problemy: ${problemsCount}`}
           >
-            ⚠️ Problemy ({problemsCount})
+            ⚠️ {problemsCount}
           </button>
         )}
       </div>
 
-      {/* Last update time */}
-      {lastUpdate && (
-        <div
-          style={{
-            position: 'absolute',
-            top: '10px',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            background: 'rgba(255,255,255,0.9)',
-            padding: '4px 8px',
-            borderRadius: '4px',
-            fontSize: '11px',
-            color: '#666',
-            zIndex: 1000,
-          }}
-        >
-          Ostatnia aktualizacja: {lastUpdate.toLocaleTimeString()}
-        </div>
-      )}
-
-      {/* Stats */}
+      {/* Compact stats - only visible count */}
       <div
         style={{
           position: 'absolute',
-          bottom: '20px',
-          right: '10px',
-          background: 'white',
-          padding: '8px 12px',
-          borderRadius: '4px',
-          boxShadow: '0 2px 6px rgba(0,0,0,0.3)',
+          bottom: '8px',
+          left: '8px',
+          background: 'rgba(255,255,255,0.95)',
+          padding: '6px 10px',
+          borderRadius: '6px',
+          boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
           zIndex: 1000,
-          fontSize: '11px',
+          fontSize: '12px',
+          color: '#666',
+          fontWeight: '500',
         }}
       >
-        <div>Urzadzenia: {filtered.devices.length}</div>
-        <div>Wezly: {filtered.nodes.length}</div>
-        <div>Lacza: {filtered.devlinks.length + filtered.nodelinks.length}</div>
+        {filtered.devices.length + filtered.nodes.length} elementów
       </div>
 
       {/* Legend */}

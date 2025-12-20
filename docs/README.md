@@ -36,6 +36,7 @@ Progressive Web App (PWA) dla techników terenowych systemu LMS (Lan Management 
 6. **[DEPLOYMENT.md](./DEPLOYMENT.md)** - Wdrożenie, konfiguracja serwera, CI/CD
 7. **[DOMAINS.md](./DOMAINS.md)** - Konfiguracja domen (mobilelms.kobas.pl, lms.kobas.pl)
 8. **[TROUBLESHOOTING.md](./TROUBLESHOOTING.md)** - Rozwiązywanie problemów, debugowanie
+9. **[UX_PRINCIPLES.md](./UX_PRINCIPLES.md)** - Założenia UX dla pracy w terenie
 
 ---
 

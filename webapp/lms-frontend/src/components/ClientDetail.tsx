@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { FaUser, FaMapMarkerAlt, FaIdCard, FaPhone, FaArrowLeft, FaMap, FaEdit } from 'react-icons/fa';
 import { Card, CardBody, CardHeader, Button, Badge } from './ui';
 import { api } from '../services/api';
-import NodeList from './NodeList';
+import ClientNodeList from './ClientNodeList';
 import type { Node } from './NodeItem';
 
 interface Client {
@@ -233,7 +233,7 @@ const ClientDetail: React.FC = () => {
       </Card>
 
       {/* Lists of Nodes */}
-      <NodeList
+      <ClientNodeList
         nodes={client.nodes || []}
         onAddNode={() => navigate(`/clients/${id}/add-node`)}
         onNodeClick={(nodeId) => navigate(`/nodes/${nodeId}`)}
