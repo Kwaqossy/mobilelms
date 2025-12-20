@@ -222,6 +222,36 @@ function init_lms_components() {
 }
 
 /**
+ * Sprawdza czy zalogowany użytkownik ma dane uprawnienie
+ * Wykorzystuje globalną stałą AUTH_USER_ID i prosty cache statyczny
+ */
+function api_has_permission($permission) {
+    global $DB;
+    if (!defined('AUTH_USER_ID')) return false;
+    
+    // Simple static cache to avoid Repeated DB calls in one request
+    static $user_rights = null;
+    
+    if ($user_rights === null) {
+        $rights = $DB->GetOne('SELECT rights FROM users WHERE id = ?', [AUTH_USER_ID]);
+        if ($rights === false) return false;
+        $user_rights = array_map('trim', explode(',', $rights));
+    }
+    
+    if (in_array('full_access', $user_rights)) return true;
+    return in_array($permission, $user_rights);
+}
+
+/**
+ * Wymusza posiadanie uprawnienia, w przeciwnym razie kończy request błędem 403
+ */
+function api_check_permission($permission) {
+    if (!api_has_permission($permission)) {
+        send_error(403, 'Forbidden: Missing permission ' . $permission);
+    }
+}
+
+/**
  * Walidacja pól klienta zgodna z LMS
  * Uwaga: Funkcje check_ten, check_regon, etc. wymagają załadowania language.php
  * które wymaga pełnej inicjalizacji LMS. Te funkcje będą dostępne tylko w handlerach
@@ -696,6 +726,7 @@ function handle_login() {
 
 function handle_get_clients() {
     global $DB;
+    api_check_permission('customer_view');
     $search_query = $_GET['search'] ?? '';
     $page = (int)($_GET['page'] ?? 1);
     $limit = 50; 
@@ -740,6 +771,7 @@ function handle_get_clients() {
 
 function handle_create_client() {
     global $DB, $auth, $SYSLOG, $CUSTOMERFLAGS, $LMS;
+    api_check_permission('customer_management');
     
     // Define constants if not already defined
     if (!defined('CONTACT_EMAIL')) {
@@ -903,6 +935,7 @@ function handle_create_client() {
 
 function handle_add_client_contact($client_id) {
     global $DB;
+    api_check_permission('customer_management');
     $input = json_decode(file_get_contents('php://input'), true);
     
     $contact = $input['contact'] ?? '';
@@ -927,6 +960,7 @@ function handle_add_client_contact($client_id) {
 
 function handle_get_client_details($client_id) {
     global $DB;
+    api_check_permission('customer_view');
     
     try {
         // Pobierz podstawowe dane klienta - użyj właściwych kolumn z tabeli customers
@@ -1042,6 +1076,7 @@ function handle_get_client_details($client_id) {
 
 function handle_get_networks() {
     global $DB;
+    api_check_permission('network_management');
     $sql = "SELECT id, name, INET_NTOA(address) AS address, INET_NTOA(mask) AS mask, INET_NTOA(gateway) AS gateway, disabled FROM networks";
     try {
         $networks = $DB->GetAll($sql);
@@ -1055,6 +1090,7 @@ function handle_get_networks() {
 
 function handle_create_node($client_id) {
     global $DB;
+    api_check_permission('node_management');
     $input = json_decode(file_get_contents('php://input'), true);
 
     $name = $input['name'] ?? null;
@@ -1130,6 +1166,7 @@ function handle_create_node($client_id) {
 
 function handle_get_first_free_ip($netid) {
     init_lms_components();
+    api_check_permission('network_management');
     global $DB, $auth, $SYSLOG, $LMSCache;
 
     $netid = (int) $netid;
@@ -1167,6 +1204,7 @@ function handle_get_first_free_ip($netid) {
 
 function handle_get_tickets() {
     global $DB, $auth, $SYSLOG;
+    api_check_permission('helpdesk_operation');
     $helpdesk = new LMSHelpdeskManager($DB, $auth, null, $SYSLOG);
     $params = [];
     if (isset($_GET['status'])) {
@@ -1189,6 +1227,7 @@ function handle_get_tickets() {
 
 function handle_get_ticket_details($id) {
     global $DB, $auth, $SYSLOG;
+    api_check_permission('helpdesk_operation');
     $helpdesk = new LMSHelpdeskManager($DB, $auth, null, $SYSLOG);
     try {
         $ticket = $helpdesk->GetTicketContents($id);
@@ -1207,6 +1246,7 @@ function handle_get_ticket_details($id) {
 
 function handle_update_ticket_status($id) {
     global $DB, $auth, $SYSLOG;
+    api_check_permission('helpdesk_operation');
     $helpdesk = new LMSHelpdeskManager($DB, $auth, null, $SYSLOG);
     $input = json_decode(file_get_contents('php://input'), true);
     $status = $input['status'] ?? null;
@@ -1227,6 +1267,7 @@ function handle_update_ticket_status($id) {
 
 function handle_get_queues() {
     global $DB, $auth, $SYSLOG;
+    api_check_permission('helpdesk_operation');
     $helpdesk = new LMSHelpdeskManager($DB, $auth, null, $SYSLOG);
     try {
         $queues = $helpdesk->GetQueueList([]);
@@ -1240,6 +1281,7 @@ function handle_get_queues() {
 
 function handle_get_nodes() {
     global $DB, $auth, $SYSLOG, $LMSCache;
+    api_check_permission('node_management');
     $nodeManager = new LMSNodeManager($DB, $auth, $LMSCache, $SYSLOG);
     $params = [];
     if (isset($_GET['search'])) {
@@ -1260,6 +1302,7 @@ function handle_get_nodes() {
 
 function handle_get_node_details($id) {
     global $DB, $auth, $SYSLOG, $LMSCache;
+    api_check_permission('node_management');
     $nodeManager = new LMSNodeManager($DB, $auth, $LMSCache, $SYSLOG);
     try {
         $node = $nodeManager->GetNode($id);
@@ -1307,6 +1350,7 @@ function handle_get_node_details($id) {
 
 function handle_update_node($id) {
     global $DB, $auth, $SYSLOG, $LMSCache;
+    api_check_permission('node_management');
     $nodeManager = new LMSNodeManager($DB, $auth, $LMSCache, $SYSLOG);
     $input = json_decode(file_get_contents('php://input'), true);
 
@@ -1537,6 +1581,7 @@ function handle_dashboard_stats() {
 /**
 function handle_update_client($id) {
     global $DB, $auth, $SYSLOG, $CUSTOMERFLAGS;
+    api_check_permission('customer_management');
     
     // Inicjalizacja komponentów LMS
     init_lms_components();
@@ -1804,6 +1849,7 @@ function getCompanyDataByNIP(string $nip): ?array {
 
 function handle_gus_search() {
     global $DB, $auth, $SYSLOG, $LMS;
+    api_check_permission('customer_management');
     
     try {
         $searchType = $_GET['type'] ?? '';
@@ -1870,6 +1916,7 @@ function handle_gus_search() {
  */
 function handle_toggle_node_access($id) {
     global $DB, $auth, $SYSLOG, $LMSCache;
+    api_check_permission('node_connections');
 
     try {
         $nodeManager = new LMSNodeManager($DB, $auth, $LMSCache, $SYSLOG);
@@ -1917,6 +1964,7 @@ function handle_toggle_node_access($id) {
  */
 function handle_toggle_node_warning($id) {
     global $DB, $auth, $SYSLOG, $LMSCache;
+    api_check_permission('node_management');
 
     try {
         $nodeManager = new LMSNodeManager($DB, $auth, $LMSCache, $SYSLOG);
@@ -1961,6 +2009,7 @@ function handle_toggle_node_warning($id) {
  */
 function handle_delete_node($id) {
     global $DB, $auth, $SYSLOG, $LMSCache;
+    api_check_permission('node_management');
 
     try {
         $nodeManager = new LMSNodeManager($DB, $auth, $LMSCache, $SYSLOG);
@@ -2020,7 +2069,7 @@ function handle_global_search() {
         $searchId = $isIdSearch ? (int)$idMatch[1] : null;
 
         // Search customers
-        if (in_array('customer', $types)) {
+        if (in_array('customer', $types) && api_has_permission('customer_view')) {
             $sql = "SELECT
                 c.id,
                 c.name,
@@ -2066,7 +2115,7 @@ function handle_global_search() {
         }
 
         // Search nodes
-        if (in_array('node', $types)) {
+        if (in_array('node', $types) && api_has_permission('node_management')) {
             $sql = "SELECT
                 n.id,
                 n.name,
@@ -2115,7 +2164,7 @@ function handle_global_search() {
         }
 
         // Search tickets
-        if (in_array('ticket', $types)) {
+        if (in_array('ticket', $types) && api_has_permission('helpdesk_operation')) {
             // Define RT constants if not already defined
             if (!defined('RT_RESOLVED')) {
                 define('RT_NEW', 0);
@@ -2188,6 +2237,7 @@ function handle_global_search() {
  */
 function handle_get_map_data() {
     global $DB;
+    api_check_permission('network_management');
 
     // Load definitions for link types
     if (!defined('LINKTYPE_WIRE')) {

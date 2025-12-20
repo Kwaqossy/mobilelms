@@ -97,3 +97,13 @@ The next logical steps, as outlined in `todo.md`, are:
 As an AI agent, I cannot directly perform UI/UX design or create wireframes. However, I can assist in preparing for "Etap 3" by, for example, scaffolding a React project and providing guidance on integrating with the implemented API endpoints.
 
 Please let me know how you would like to proceed with these next steps.
+
+## 8. Security & ACL System
+
+*   **Access Control:** The API implements a granular Access Control List (ACL) system mirroring the core LMS permissions.
+*   **Mechanism:** Rights are checked using `api_check_permission($permission)` in `api/index.php`.
+*   **Storage:** User rights are stored in `lms.users` table (column `rights`) as comma-separated keys (e.g., `node_management`, `customer_view`) or `full_access`.
+*   **Documentation:** Detailed documentation is available in `docs/ACL.md`.
+*   **Key Behavior:**
+    *   API endpoints automatically return `403 Forbidden` if the authenticated user lacks the specific required right.
+    *   `handle_global_search` filters results based on permissions (e.g., users without `customer_view` won't see customer results).
