@@ -558,6 +558,8 @@ if ($route === '/login' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     handle_get_networks();
 } elseif (preg_match('/^\/networks\/(\d+)\/first-free-ip$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'GET') {
     handle_get_first_free_ip($matches[1]);
+} elseif (preg_match('/^\/networks\/(\d+)\/suggest-ips$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    handle_get_suggested_ips($matches[1]);
 } elseif ($route === '/tickets' && $_SERVER['REQUEST_METHOD'] === 'GET') {
     handle_get_tickets();
 } elseif (preg_match('/^\/tickets\/(\d+)$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'GET') {
@@ -1387,6 +1389,42 @@ function handle_get_first_free_ip($netid) {
         echo json_encode(['ip' => $ip]);
     } catch (Exception $e) {
         send_error(500, 'Error fetching first free IP: ' . $e->getMessage());
+    }
+}
+
+function handle_get_suggested_ips($netid) {
+    init_lms_components();
+    api_check_permission('network_management');
+    global $DB, $auth, $SYSLOG, $LMSCache;
+
+    $netid = (int) $netid;
+    if ($netid <= 0) {
+        send_error(400, 'Invalid network id');
+    }
+
+    try {
+        $networkManager = new LMSNetworkManager($DB, $auth, $LMSCache, $SYSLOG);
+        $network = $networkManager->GetNetworkRecord($netid, 1, 256, true);
+        $ips = [];
+
+        if (!empty($network['nodes']['address'])) {
+            $count = count($network['nodes']['address']);
+            for ($i = 0; $i < $count; $i++) {
+                $nodeId = $network['nodes']['id'][$i] ?? 0;
+                $nodeName = $network['nodes']['name'][$i] ?? '';
+                if (empty($nodeId) && empty($nodeName)) {
+                    $ips[] = $network['nodes']['address'][$i];
+                    if (count($ips) >= 10) { // Limit to 10 suggestions
+                        break;
+                    }
+                }
+            }
+        }
+
+        http_response_code(200);
+        echo json_encode(['ips' => $ips]);
+    } catch (Exception $e) {
+        send_error(500, 'Error fetching suggested IPs: ' . $e->getMessage());
     }
 }
 

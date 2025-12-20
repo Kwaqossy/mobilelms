@@ -98,24 +98,30 @@ const AddNodeFormNew: React.FC = () => {
 
   // Load available IPs when network changes
   useEffect(() => {
-    if (formData.netid) {
-      setFirstFreeIp(null);
-      // TODO: Call API to get available IPs for this network
-      // For now, just suggest based on network
-      const network = networks.find(n => n.id === formData.netid);
-      if (network && network.address) {
-        // Extract base IP and suggest next available
-        const parts = network.address.split('.');
-        if (parts.length >= 3) {
-          const suggestions = [];
-          for (let i = 100; i <= 110; i++) {
-            suggestions.push(`${parts[0]}.${parts[1]}.${parts[2]}.${i}`);
+    const fetchSuggestions = async () => {
+      if (formData.netid) {
+        setFirstFreeIp(null);
+        setFirstFreeLoading(true);
+        try {
+          const result = await api.getSuggestedIps(formData.netid);
+          if (result?.ips) {
+            setAvailableIPs(result.ips);
+            // Auto-fill if IP is empty or currently set to a suggestion from previous network
+            if (!formData.ipaddr && result.ips.length > 0) {
+              setFormData(prev => ({ ...prev, ipaddr: result.ips[0] }));
+              setFirstFreeIp(result.ips[0]);
+            }
           }
-          setAvailableIPs(suggestions);
+        } catch (err) {
+          console.error('Error fetching suggested IPs:', err);
+        } finally {
+          setFirstFreeLoading(false);
         }
       }
-    }
-  }, [formData.netid, networks]);
+    };
+
+    fetchSuggestions();
+  }, [formData.netid]);
 
   const handlePickFirstFreeIp = async () => {
     if (!formData.netid) {

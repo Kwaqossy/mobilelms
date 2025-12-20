@@ -211,6 +211,24 @@ export const api = {
     }
     return res.json();
   },
+  getSuggestedIps: async (networkId: number | string) => {
+    const res = await fetchWithAuth(`${API_URL}/networks/${networkId}/suggest-ips`, {
+      headers: getHeaders(),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to fetch suggested IPs');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(res.status === 401 ? 'Unauthorized' : 'Failed to fetch suggested IPs');
+        }
+        throw e;
+      }
+    }
+    return res.json();
+  },
 
   // Tickets
   getTickets: async (params: QueryParams = {}) => {
