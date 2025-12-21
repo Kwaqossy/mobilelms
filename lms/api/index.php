@@ -184,11 +184,13 @@ function send_error($code, $message, $details = null) {
 }
 
 /**
- * Inicjalizacja DB, Auth, SYSLOG, LMS
+ * Inicjalizacja komponentów LMS potrzebnych dla API
  * Używa globalnych zmiennych, więc można wywołać wielokrotnie
+ * @param int|null $user_id - ID użytkownika do ustawienia w sesji (dla API JWT)
+ * @param string|null $username - Login użytkownika (opcjonalny)
  */
-function init_lms_components() {
-    global $DB, $auth, $SYSLOG, $LMS, $LMSCache;
+function init_lms_components($user_id = null, $username = null) {
+    global $DB, $auth, $SYSLOG, $LMS, $LMSCache, $session;
     global $EVENTTYPES; // Ensure EVENTTYPES from definitions.php is global
     
     // Załaduj definitions.php - zawiera stałe jak LOCATION_ADDRESS, BILLING_ADDRESS, etc.
@@ -202,6 +204,13 @@ function init_lms_components() {
     
     if (!isset($session)) {
         $session = new Session($DB);
+    }
+    
+    // IMPORTANT: For API JWT auth, we need to set session_id BEFORE creating Auth
+    // because Auth constructor reads session_id from Session::get()
+    if ($user_id !== null) {
+        $session->save('session_id', $user_id);
+        $session->save('session_login', $username);
     }
     
     if (!isset($auth)) {
@@ -422,12 +431,16 @@ if ($route !== '/login') {
             $decoded = JWT::decode($token, new Key($jwt_secret_key, $jwt_algorithm));
             error_log('JWT Middleware - Decode successful, user ID: ' . $decoded->sub);
             
-            // Initialize LMS components
-            init_lms_components();
-            
+            // IMPORTANT: Set session BEFORE initializing LMS components
+            // Auth constructor reads 'session_id' from session to set user ID
             define('AUTH_USER_ID', $decoded->sub);
             $_SESSION['id'] = $decoded->sub;
             $_SESSION['user'] = $decoded->data->username;
+            
+            // Initialize LMS components WITH user_id to set session properly
+            // This ensures Auth::GetCurrentUser() returns the correct user ID
+            init_lms_components($decoded->sub, $decoded->data->username);
+            
             error_log('JWT Middleware - Authentication successful for user: ' . $decoded->data->username);
         } catch (Exception $e) {
             $error_msg = $e->getMessage();

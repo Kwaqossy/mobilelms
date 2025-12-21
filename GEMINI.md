@@ -21,9 +21,11 @@ LMS (LAN Management System) to kompleksowa aplikacja do zarządzania sieciami LA
 ## 3. Kluczowe Technologie i Narzędzia
 
 ### Backend & API
-*   **API Path:** `http://new.kobas.pl/api/` (Punkt wejścia: `lms/api/index.php`)
+*   **API Path:** `https://lms.kobas.pl/api/` (Punkt wejścia: `lms/api/index.php`)
+*   **WAŻNE:** API jest **nasze własne**, tworzone specjalnie dla aplikacji mobilnej PWA. Oryginalny LMS nie ma swojego REST API - korzysta z sesji PHP i Smarty templates.
 *   **Specyfikacja:** [api_documentation.yaml](file:///var/www/html/lms/api_documentation.yaml)
 *   **Autoryzacja:** JWT (tokeny odświeżane automatycznie).
+*   **Kluczowe:** Przy inicjalizacji komponentów LMS z JWT, należy przekazać `$user_id` do `init_lms_components()` aby `Auth::GetCurrentUser()` działał poprawnie.
 
 ### Frontend (PWA)
 *   **Lokalizacja:** `/var/www/html/lms/webapp/lms-frontend`
@@ -55,3 +57,4 @@ LMS (LAN Management System) to kompleksowa aplikacja do zarządzania sieciami LA
 *   **Routing:** API wymaga poprawnej konfiguracji `.htaccess` i `$base_path` w `index.php`.
 *   **Zapisywanie:** Przy dodawaniu węzłów (`nodes`) należy uważać na ograniczenia klucza obcego `network_id` i pole `address`.
 *   **Global Search:** Implementacja wyszukiwania obsługuje ACL i filtruje wyniki (klienci, węzły) na podstawie uprawnień użytkownika.
+*   **Helpdesk Permissions:** Użytkownik musi być **właścicielem kategorii** (`rtcategoryusers`) aby móc tworzyć zgłoszenia. Same uprawnienia ACL i kolejki (`rtrights`) nie wystarczą!
