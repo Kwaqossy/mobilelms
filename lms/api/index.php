@@ -1554,6 +1554,24 @@ function handle_get_tickets() {
 
     try {
         $tickets = $helpdesk->GetQueueContents($params);
+        
+        // GetQueueContents() returns an associative array with metadata (total, state, order, etc.)
+        // Frontend expects a clean array of ticket objects
+        // Filter out metadata keys and return only ticket objects
+        if (is_array($tickets)) {
+            $metadata_keys = ['total', 'state', 'order', 'direction', 'owner', 'removed', 
+                              'priority', 'source', 'deadline', 'service', 'type', 
+                              'unread', 'rights', 'fromdate', 'todate', 'watching'];
+            $clean_tickets = [];
+            foreach ($tickets as $key => $ticket) {
+                // Only include numeric keys (actual tickets, not metadata)
+                if (is_numeric($key) && is_array($ticket)) {
+                    $clean_tickets[] = $ticket;
+                }
+            }
+            $tickets = $clean_tickets;
+        }
+        
         http_response_code(200);
         echo json_encode($tickets ?: []);
     } catch (Exception $e) {
