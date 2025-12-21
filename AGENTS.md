@@ -7,6 +7,16 @@ Repozytorium laczy backend LMS z frontendem React PWA.
 - `docs/` zawiera dokumentacje projektu (architektura, workflow, troubleshooting).
 - `smarty/` to kopia zaleznosci Smarty uzywanej przez LMS.
 
+## Current Context (Mobile PWA)
+Budujemy LMS Mobile PWA dla technikow terenowych, zgodnie z logika LMS (bez zmian w bazie i core). Kluczowe moduly to klienci, wezly, helpdesk i terminarz (events).
+Dokumentacja kontekstu i UX:
+- `GEMINI.md` (aktualny cel projektu i wskazowki)
+- `docs/INDEX.md` (spis dokumentacji)
+- `docs/README.md` (status i funkcje PWA)
+- `docs/UX_PRINCIPLES.md` (UX w terenie)
+- `docs/MOBILE_APP_REFERENCE.md` (model danych LMS dla PWA)
+- `docs/API.md` + `api_documentation.yaml` (API)
+
 ## Build, Test, and Development Commands
 Uruchamiaj komendy z podanego katalogu:
 - `cd webapp/lms-frontend && npm run dev` startuje Vite dev server pod `http://localhost:5173/app/`.

@@ -37,6 +37,8 @@ const NodeDetail: React.FC = () => {
   const [showScanner, setShowScanner] = useState<number | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [availableIPs, setAvailableIPs] = useState<string[]>([]);
+  const [firstFreeLoading, setFirstFreeLoading] = useState(false);
 
   const [formData, setFormData] = useState({
     name: '',
@@ -72,6 +74,29 @@ const NodeDetail: React.FC = () => {
       setLoading(false);
     }
   };
+
+  // Load available IPs when entering edit mode
+  useEffect(() => {
+    const fetchSuggestions = async () => {
+      if (editMode && node?.netid) {
+        setFirstFreeLoading(true);
+        try {
+          const result = await api.getSuggestedIps(node.netid);
+          if (result?.ips) {
+            setAvailableIPs(result.ips);
+          }
+        } catch (err) {
+          console.error('Error fetching suggested IPs:', err);
+        } finally {
+          setFirstFreeLoading(false);
+        }
+      }
+    };
+
+    if (editMode) {
+      fetchSuggestions();
+    }
+  }, [editMode, node?.netid]);
 
   const handleSave = async () => {
     if (!id) return;
@@ -304,7 +329,7 @@ const NodeDetail: React.FC = () => {
                 height: '18px',
                 borderRadius: '50%',
                 backgroundColor: onlineStatus === 'online' ? '#22c55e' :
-                                onlineStatus === 'offline' ? '#94a3b8' : '#cbd5e1',
+                  onlineStatus === 'offline' ? '#94a3b8' : '#cbd5e1',
                 border: '3px solid var(--color-background)',
               }}
               title={onlineStatus === 'online' ? 'Online' : onlineStatus === 'offline' ? 'Offline' : 'Nigdy'}
@@ -449,12 +474,38 @@ const NodeDetail: React.FC = () => {
                   <span style={{ marginRight: '8px', display: 'inline-flex' }}><FaNetworkWired /></span>
                   Adres IP
                 </label>
-                <Input
-                  type="text"
-                  value={formData.ipaddr}
-                  onChange={e => setFormData({ ...formData, ipaddr: e.target.value })}
-                  placeholder="np. 192.168.1.100"
-                />
+                <div style={{ position: 'relative' }}>
+                  <Input
+                    type="text"
+                    list="available-ips-edit"
+                    value={formData.ipaddr}
+                    onChange={e => setFormData({ ...formData, ipaddr: e.target.value })}
+                    placeholder="Wybierz z listy lub wpisz adres IP"
+                    style={{
+                      fontFamily: 'monospace',
+                      paddingRight: firstFreeLoading ? 'var(--spacing-12)' : 'var(--spacing-2)'
+                    }}
+                  />
+                  <datalist id="available-ips-edit">
+                    {availableIPs.map(ip => (
+                      <option key={ip} value={ip} />
+                    ))}
+                  </datalist>
+
+                  {firstFreeLoading && (
+                    <div style={{
+                      position: 'absolute',
+                      right: 'var(--spacing-3)',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      fontSize: 'var(--font-size-xs)',
+                      color: 'var(--color-text-tertiary)',
+                      pointerEvents: 'none'
+                    }}>
+                      Pobieranie...
+                    </div>
+                  )}
+                </div>
               </>
             ) : (
               <>

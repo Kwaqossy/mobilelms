@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '../../services/api';
-import { Card, CardBody, Badge, Button } from '../ui';
-import { FaPhone, FaMapMarkerAlt, FaUser, FaCheck, FaPlay, FaComment, FaArrowLeft, FaFire } from 'react-icons/fa';
+import { Card, CardBody, Badge, Button, Textarea } from '../ui';
+import { FaPhone, FaMapMarkerAlt, FaUser, FaCheck, FaPlay, FaComment, FaArrowLeft, FaFire, FaEdit, FaTimes } from 'react-icons/fa';
 import type { Ticket } from '../../types/tickets';
 import { TicketState, TICKET_STATE_LABELS, TICKET_STATE_COLORS, TICKET_PRIORITY_LABELS } from '../../types/tickets';
 
@@ -12,7 +12,11 @@ const TicketDetail: React.FC = () => {
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
+
+  // Modals state
   const [showNoteModal, setShowNoteModal] = useState(false);
+  const [showStatusModal, setShowStatusModal] = useState(false);
+
   const [noteText, setNoteText] = useState('');
   const [savingNote, setSavingNote] = useState(false);
 
@@ -40,6 +44,7 @@ const TicketDetail: React.FC = () => {
     try {
       await api.updateTicketStatus(ticket.id || ticket.ticketid!, newState);
       setTicket({ ...ticket, state: newState as typeof TicketState[keyof typeof TicketState] });
+      setShowStatusModal(false);
     } catch {
       alert('Błąd zmiany statusu');
     } finally {
@@ -111,14 +116,14 @@ const TicketDetail: React.FC = () => {
 
   if (loading) {
     return (
-      <div style={{ textAlign: 'center', padding: 'var(--spacing-12)' }}>
+      <div className="d-flex justify-center p-5">
         <div className="spinner spinner-lg"></div>
       </div>
     );
   }
 
   if (!ticket) {
-    return <div className="container">Brak danych</div>;
+    return <div className="container p-4">Brak danych</div>;
   }
 
   const ticketId = ticket.id || ticket.ticketid;
@@ -131,57 +136,45 @@ const TicketDetail: React.FC = () => {
   const address = ticket.address || ticket.location;
 
   return (
-    <div className="container" style={{ paddingBottom: '120px' }}>
+    <div className="container pb-32">
       {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-3)', marginBottom: 'var(--spacing-4)' }}>
+      <div className="d-flex align-center gap-3 mb-4">
         <Button variant="ghost" icon onClick={() => navigate('/tickets')}>
           <FaArrowLeft />
         </Button>
-        <div style={{ flex: 1 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-2)' }}>
-            <span style={{ color: 'var(--color-text-secondary)', fontSize: 'var(--font-size-sm)' }}>
+        <div className="flex-1">
+          <div className="d-flex align-center gap-2">
+            <span className="text-secondary text-sm">
               #{ticketId}
             </span>
-            <Badge variant={statusInfo.variant}>{statusInfo.label}</Badge>
-            {ticket.priority >= 2 && <span style={{ color: 'var(--color-error)' }}><FaFire /></span>}
+            <Badge variant={statusInfo.variant} onClick={() => setShowStatusModal(true)} className="cursor-pointer">
+              {statusInfo.label} <span className="ml-1 text-xs inline-flex"><FaEdit /></span>
+            </Badge>
+            {ticket.priority >= 2 && <span className="text-error"><FaFire /></span>}
           </div>
         </div>
       </div>
 
       {/* Temat */}
-      <h1 style={{
-        fontSize: 'var(--font-size-xl)',
-        fontWeight: 'var(--font-weight-semibold)',
-        marginBottom: 'var(--spacing-4)',
-        color: 'var(--color-text-primary)'
-      }}>
+      <h1 className="text-xl font-semibold mb-4 text-primary break-words">
         {ticket.subject}
       </h1>
 
       {/* Info cards */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-3)' }}>
+      <div className="d-flex flex-column gap-3">
         {/* Klient */}
         <Card>
-          <CardBody style={{ padding: 'var(--spacing-3)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-3)' }}>
-              <div style={{
-                width: '40px',
-                height: '40px',
-                borderRadius: 'var(--border-radius-full)',
-                backgroundColor: 'var(--color-primary)',
-                color: 'white',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}>
+          <CardBody>
+            <div className="d-flex align-center gap-3">
+              <div className="d-flex align-center justify-center bg-primary rounded-full text-inverse flex-shrink-0 w-10 h-10">
                 <FaUser />
               </div>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: 'var(--font-weight-medium)', color: 'var(--color-text-primary)' }}>
+              <div className="flex-1 min-w-0">
+                <div className="font-medium text-primary text-truncate">
                   {ticket.customername || ticket.requestor || 'Nieznany'}
                 </div>
                 {ticket.requestor && ticket.customername && ticket.requestor !== ticket.customername && (
-                  <div style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)' }}>
+                  <div className="text-sm text-secondary text-truncate">
                     Zgłaszający: {ticket.requestor}
                   </div>
                 )}
@@ -192,23 +185,11 @@ const TicketDetail: React.FC = () => {
 
         {/* Quick Actions - Telefon i Nawigacja */}
         {(phone || address) && (
-          <div style={{ display: 'flex', gap: 'var(--spacing-2)' }}>
+          <div className="d-flex gap-2">
             {phone && (
               <a
                 href={`tel:${phone}`}
-                style={{
-                  flex: 1,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 'var(--spacing-2)',
-                  padding: 'var(--spacing-3)',
-                  backgroundColor: 'var(--color-success)',
-                  color: 'white',
-                  borderRadius: 'var(--border-radius)',
-                  textDecoration: 'none',
-                  fontWeight: 'var(--font-weight-medium)'
-                }}
+                className="btn btn-success flex-1 text-decoration-none justify-center"
               >
                 <FaPhone /> Zadzwoń
               </a>
@@ -218,19 +199,7 @@ const TicketDetail: React.FC = () => {
                 href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                style={{
-                  flex: 1,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 'var(--spacing-2)',
-                  padding: 'var(--spacing-3)',
-                  backgroundColor: 'var(--color-primary)',
-                  color: 'white',
-                  borderRadius: 'var(--border-radius)',
-                  textDecoration: 'none',
-                  fontWeight: 'var(--font-weight-medium)'
-                }}
+                className="btn btn-primary flex-1 text-decoration-none justify-center"
               >
                 <FaMapMarkerAlt /> Nawiguj
               </a>
@@ -240,34 +209,34 @@ const TicketDetail: React.FC = () => {
 
         {/* Szczegóły */}
         <Card>
-          <CardBody style={{ padding: 'var(--spacing-3)' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-2)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--color-text-secondary)', fontSize: 'var(--font-size-sm)' }}>Kolejka</span>
-                <span style={{ color: 'var(--color-text-primary)' }}>{ticket.queuename || '-'}</span>
+          <CardBody>
+            <div className="d-flex flex-column gap-2">
+              <div className="d-flex justify-between">
+                <span className="text-secondary text-sm">Kolejka</span>
+                <span className="text-primary">{ticket.queuename || '-'}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--color-text-secondary)', fontSize: 'var(--font-size-sm)' }}>Priorytet</span>
-                <span style={{ color: 'var(--color-text-primary)' }}>{TICKET_PRIORITY_LABELS[ticket.priority] || 'Normalny'}</span>
+              <div className="d-flex justify-between">
+                <span className="text-secondary text-sm">Priorytet</span>
+                <span className="text-primary">{TICKET_PRIORITY_LABELS[ticket.priority] || 'Normalny'}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--color-text-secondary)', fontSize: 'var(--font-size-sm)' }}>Przypisany</span>
-                <span style={{ color: 'var(--color-text-primary)' }}>{ticket.ownername || 'Brak'}</span>
+              <div className="d-flex justify-between">
+                <span className="text-secondary text-sm">Przypisany</span>
+                <span className="text-primary">{ticket.ownername || 'Brak'}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--color-text-secondary)', fontSize: 'var(--font-size-sm)' }}>Utworzono</span>
-                <span style={{ color: 'var(--color-text-primary)' }}>{formatDateTime(ticket.createtime)}</span>
+              <div className="d-flex justify-between">
+                <span className="text-secondary text-sm">Utworzono</span>
+                <span className="text-primary">{formatDateTime(ticket.createtime)}</span>
               </div>
               {deadlineInfo && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ color: 'var(--color-text-secondary)', fontSize: 'var(--font-size-sm)' }}>Deadline</span>
+                <div className="d-flex justify-between align-center">
+                  <span className="text-secondary text-sm">Deadline</span>
                   <Badge variant={deadlineInfo.urgent ? 'error' : 'warning'}>{deadlineInfo.text}</Badge>
                 </div>
               )}
               {address && (
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: 'var(--color-text-secondary)', fontSize: 'var(--font-size-sm)' }}>Adres</span>
-                  <span style={{ color: 'var(--color-text-primary)', textAlign: 'right', maxWidth: '60%' }}>{address}</span>
+                <div className="d-flex justify-between">
+                  <span className="text-secondary text-sm">Adres</span>
+                  <span className="text-primary text-right max-w-60">{address}</span>
                 </div>
               )}
             </div>
@@ -277,11 +246,11 @@ const TicketDetail: React.FC = () => {
         {/* Opis */}
         {ticket.body && (
           <Card>
-            <CardBody style={{ padding: 'var(--spacing-3)' }}>
-              <div style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)', marginBottom: 'var(--spacing-2)' }}>
+            <CardBody>
+              <div className="text-sm text-secondary mb-2 uppercase font-semibold text-xs tracking-wide">
                 Opis
               </div>
-              <div style={{ color: 'var(--color-text-primary)', whiteSpace: 'pre-wrap' }}>
+              <div className="text-primary whitespace-pre-wrap">
                 {ticket.body}
               </div>
             </CardBody>
@@ -291,27 +260,24 @@ const TicketDetail: React.FC = () => {
         {/* Historia wiadomości */}
         {ticket.messages && ticket.messages.length > 0 && (
           <Card>
-            <CardBody style={{ padding: 'var(--spacing-3)' }}>
-              <div style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)', marginBottom: 'var(--spacing-3)' }}>
+            <CardBody>
+              <div className="text-sm text-secondary mb-3 uppercase font-semibold text-xs tracking-wide">
                 Historia ({ticket.messages.length})
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-3)' }}>
+              <div className="d-flex flex-column gap-3">
                 {ticket.messages.slice(0, 5).map((msg, idx) => (
-                  <div key={msg.id || idx} style={{
-                    padding: 'var(--spacing-2)',
-                    backgroundColor: msg.type === 1 ? 'var(--color-warning-bg)' : 'var(--color-surface-secondary)',
-                    borderRadius: 'var(--border-radius)',
-                    borderLeft: `3px solid ${msg.type === 1 ? 'var(--color-warning)' : 'var(--color-border)'}`
-                  }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 'var(--spacing-1)' }}>
-                      <span style={{ fontSize: 'var(--font-size-sm)', fontWeight: 'var(--font-weight-medium)' }}>
+                  <div key={msg.id || idx}
+                    className={`p-3 rounded border-left-4 ${msg.type === 1 ? 'bg-warning-light border-warning' : 'bg-surface-secondary border-neutral'}`}
+                  >
+                    <div className="d-flex justify-between mb-1">
+                      <span className="text-sm font-medium">
                         {msg.username || msg.customername || 'System'}
                       </span>
-                      <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-secondary)' }}>
+                      <span className="text-xs text-secondary">
                         {formatDateTime(msg.createtime)}
                       </span>
                     </div>
-                    <div style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-primary)', whiteSpace: 'pre-wrap' }}>
+                    <div className="text-sm text-primary whitespace-pre-wrap">
                       {msg.body?.substring(0, 200)}{msg.body && msg.body.length > 200 ? '...' : ''}
                     </div>
                   </div>
@@ -324,22 +290,11 @@ const TicketDetail: React.FC = () => {
 
       {/* Fixed bottom actions */}
       {isActive && (
-        <div style={{
-          position: 'fixed',
-          bottom: '60px',
-          left: 0,
-          right: 0,
-          padding: 'var(--spacing-3)',
-          backgroundColor: 'var(--color-surface)',
-          borderTop: '1px solid var(--color-border)',
-          display: 'flex',
-          gap: 'var(--spacing-2)',
-          zIndex: 100
-        }}>
+        <div className="position-fixed bottom-0 left-0 right-0 p-3 bg-surface border-top d-flex gap-2 z-100 pb-safe shadow-lg">
           <Button
             variant="secondary"
             onClick={() => setShowNoteModal(true)}
-            style={{ flex: 1 }}
+            className="flex-1"
           >
             <FaComment /> Notatka
           </Button>
@@ -349,7 +304,7 @@ const TicketDetail: React.FC = () => {
               variant="primary"
               onClick={handleAssign}
               disabled={updating}
-              style={{ flex: 2 }}
+              className="flex-2"
             >
               <FaPlay /> Rozpocznij
             </Button>
@@ -360,65 +315,83 @@ const TicketDetail: React.FC = () => {
               variant="success"
               onClick={() => handleStatusChange(TicketState.RESOLVED)}
               disabled={updating}
-              style={{ flex: 2 }}
+              className="flex-2"
             >
               <FaCheck /> Rozwiąż
             </Button>
           )}
+
+          <Button variant="ghost" onClick={() => setShowStatusModal(true)} className="px-2">
+            <FaEdit />
+          </Button>
         </div>
       )}
 
       {/* Modal notatki */}
       {showNoteModal && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: 'rgba(0,0,0,0.5)',
-          display: 'flex',
-          alignItems: 'flex-end',
-          zIndex: 200
-        }} onClick={() => setShowNoteModal(false)}>
-          <div style={{
-            width: '100%',
-            backgroundColor: 'var(--color-surface)',
-            borderTopLeftRadius: 'var(--border-radius-lg)',
-            borderTopRightRadius: 'var(--border-radius-lg)',
-            padding: 'var(--spacing-4)'
-          }} onClick={e => e.stopPropagation()}>
-            <h3 style={{ marginBottom: 'var(--spacing-3)', color: 'var(--color-text-primary)' }}>
-              Dodaj notatkę
-            </h3>
-            <textarea
+        <div className="fixed-inset-0 bg-black-50 d-flex align-end z-200" onClick={() => setShowNoteModal(false)}>
+          <div className="w-100 bg-surface rounded-top-lg p-4" onClick={e => e.stopPropagation()}>
+            <h3 className="mb-3 text-primary">Dodaj notatkę</h3>
+            <Textarea
               value={noteText}
               onChange={e => setNoteText(e.target.value)}
               placeholder="Wpisz treść notatki..."
-              style={{
-                width: '100%',
-                minHeight: '120px',
-                padding: 'var(--spacing-3)',
-                borderRadius: 'var(--border-radius)',
-                border: '1px solid var(--color-border)',
-                fontSize: 'var(--font-size-base)',
-                marginBottom: 'var(--spacing-3)',
-                resize: 'none'
-              }}
+              className="w-100 mb-3"
+              style={{ minHeight: '120px', resize: 'none' }}
               autoFocus
             />
-            <div style={{ display: 'flex', gap: 'var(--spacing-2)' }}>
-              <Button variant="secondary" onClick={() => setShowNoteModal(false)} style={{ flex: 1 }}>
+            <div className="d-flex gap-2">
+              <Button variant="secondary" onClick={() => setShowNoteModal(false)} className="flex-1">
                 Anuluj
               </Button>
               <Button
                 variant="primary"
                 onClick={handleAddNote}
                 disabled={!noteText.trim() || savingNote}
-                style={{ flex: 1 }}
+                className="flex-1"
               >
                 {savingNote ? 'Zapisywanie...' : 'Zapisz'}
               </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal statusu */}
+      {showStatusModal && (
+        <div className="fixed-inset-0 bg-black-50 d-flex align-end z-200" onClick={() => setShowStatusModal(false)}>
+          <div className="w-100 bg-surface rounded-top-lg p-4 pb-safe" onClick={e => e.stopPropagation()}>
+            <div className="d-flex justify-between align-center mb-3">
+              <h3 className="text-primary m-0">Zmień status</h3>
+              <Button variant="ghost" icon onClick={() => setShowStatusModal(false)}>
+                <FaTimes />
+              </Button>
+            </div>
+            <div className="d-flex flex-column gap-2">
+              {Object.entries(TICKET_STATE_LABELS).map(([state, label]) => {
+                const stateNum = Number(state);
+                if (isNaN(stateNum)) return null;
+                const isCurrent = ticket.state === stateNum;
+                const statusColors = getStatusInfo(stateNum);
+
+                return (
+                  <button
+                    key={state}
+                    className={`btn btn-ghost w-100 justify-between ${isCurrent ? 'bg-surface-secondary' : ''}`}
+                    onClick={() => handleStatusChange(stateNum)}
+                    disabled={updating}
+                  >
+                    <div className="d-flex align-center gap-2">
+                      <div className={`rounded-full`} style={{
+                        width: 12, height: 12,
+                        backgroundColor: `var(--color-${statusColors.variant})`
+                      }} />
+                      <span>{label}</span>
+                    </div>
+                    {isCurrent && <span className="text-primary"><FaCheck /></span>}
+                  </button>
+                )
+              })}
             </div>
           </div>
         </div>

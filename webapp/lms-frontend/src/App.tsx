@@ -21,6 +21,7 @@ import CustomerEdit from './components/CustomerEdit';
 import TimetableList from './components/timetable/TimetableList';
 import EventDetail from './components/timetable/EventDetail';
 import EventForm from './components/timetable/EventForm';
+import Settings from './components/Settings';
 
 function App() {
   return (
@@ -28,6 +29,7 @@ function App() {
       <Route element={<AppShell />}>
         <Route path="/login" element={<Login />} />
         <Route path="/" element={<Dashboard />} />
+        <Route path="/settings" element={<Settings />} />
         <Route path="/clients" element={<ClientsList />} />
         <Route path="/clients/add" element={<ClientAddWizard />} />
         <Route path="/clients/:id" element={<ClientDetail />} />

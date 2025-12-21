@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../services/api';
-import { Card, CardBody, Button } from '../ui';
-import { FaArrowLeft, FaTicketAlt } from 'react-icons/fa';
+import { Card, CardBody, Button, Input, Select } from '../ui';
+import { FaArrowLeft, FaTicketAlt, FaTimes } from 'react-icons/fa';
 import type { Queue } from '../../types/tickets';
 import { TicketPriority, TICKET_PRIORITY_LABELS } from '../../types/tickets';
 
@@ -46,8 +46,18 @@ const TicketCreateForm: React.FC = () => {
   const loadInitialData = async () => {
     try {
       const queuesData = await api.getQueues();
-      const queueList = Array.isArray(queuesData) ? queuesData : Object.values(queuesData);
+      console.log('API getQueues response:', queuesData); // Debug log
+
+      let queueList: Queue[] = [];
+      if (Array.isArray(queuesData)) {
+        queueList = queuesData;
+      } else if (queuesData && typeof queuesData === 'object') {
+        // Handle "dictionary" response where keys are IDs
+        queueList = Object.values(queuesData);
+      }
+
       setQueues(queueList);
+
       if (queueList.length > 0) {
         setQueueId(queueList[0].id);
       }
@@ -135,253 +145,181 @@ const TicketCreateForm: React.FC = () => {
 
   if (loading) {
     return (
-      <div style={{ textAlign: 'center', padding: 'var(--spacing-12)' }}>
+      <div className="d-flex justify-center p-5">
         <div className="spinner spinner-lg"></div>
       </div>
     );
   }
 
   return (
-    <div className="container" style={{ paddingBottom: 'var(--spacing-6)' }}>
+    <div className="container pb-6">
       {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-3)', marginBottom: 'var(--spacing-4)' }}>
+      <div className="d-flex align-center gap-3 mb-4">
         <Button variant="ghost" icon onClick={() => navigate('/tickets')}>
           <FaArrowLeft />
         </Button>
-        <h1 style={{ margin: 0, fontSize: 'var(--font-size-xl)', color: 'var(--color-text-primary)' }}>
+        <h1 className="m-0 text-xl text-primary">
           Nowe zgłoszenie
         </h1>
       </div>
 
-      <form onSubmit={handleSubmit}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-4)' }}>
-          {/* Kolejka */}
-          <Card>
-            <CardBody style={{ padding: 'var(--spacing-3)' }}>
-              <label style={{ display: 'block', marginBottom: 'var(--spacing-2)', fontWeight: 'var(--font-weight-medium)', color: 'var(--color-text-primary)' }}>
-                Kolejka *
-              </label>
-              <select
-                value={queueId}
-                onChange={(e) => setQueueId(Number(e.target.value))}
-                style={{
-                  width: '100%',
-                  padding: 'var(--spacing-3)',
-                  borderRadius: 'var(--border-radius)',
-                  border: '1px solid var(--color-border)',
-                  fontSize: 'var(--font-size-base)',
-                  backgroundColor: 'var(--color-surface)'
-                }}
-                required
-              >
-                <option value={0}>-- Wybierz kolejkę --</option>
-                {queues.map(q => (
-                  <option key={q.id} value={q.id}>{q.name}</option>
-                ))}
-              </select>
-            </CardBody>
-          </Card>
+      <form onSubmit={handleSubmit} className="d-grid gap-4">
+        {/* Kolejka */}
+        <Card>
+          <CardBody>
+            <Select
+              label="Kolejka *"
+              value={queueId}
+              onChange={(e) => setQueueId(Number(e.target.value))}
+              required
+            >
+              <option value={0}>-- Wybierz kolejkę --</option>
+              {queues.map(q => (
+                <option key={q.id} value={q.id}>{q.name}</option>
+              ))}
+            </Select>
+            {queues.length === 0 && (
+              <div className="text-sm text-error mt-1">
+                Nie znaleziono żadnych kolejek. Skontaktuj się z administratorem.
+              </div>
+            )}
+          </CardBody>
+        </Card>
 
-          {/* Temat */}
-          <Card>
-            <CardBody style={{ padding: 'var(--spacing-3)' }}>
-              <label style={{ display: 'block', marginBottom: 'var(--spacing-2)', fontWeight: 'var(--font-weight-medium)', color: 'var(--color-text-primary)' }}>
-                Temat *
-              </label>
+        {/* Temat */}
+        <Card>
+          <CardBody>
+            <Input
+              label="Temat *"
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              placeholder="Krótki opis problemu..."
+              required
+            />
+          </CardBody>
+        </Card>
+
+        {/* Klient */}
+        <Card>
+          <CardBody>
+            <label className="form-label">
+              Klient
+            </label>
+            {customerId ? (
+              <div className="d-flex align-center gap-2">
+                <div className="flex-1 p-3 bg-surface-secondary rounded border">
+                  {customerName} (#{customerId})
+                </div>
+                <Button variant="ghost" onClick={clearClient} type="button">
+                  <FaTimes />
+                </Button>
+              </div>
+            ) : (
+              <div className="position-relative">
+                <Input
+                  value={clientSearch}
+                  onChange={(e) => handleClientSearch(e.target.value)}
+                  onFocus={() => setShowClientSearch(true)}
+                  placeholder="Szukaj klienta..."
+                />
+                {showClientSearch && clients.length > 0 && (
+                  <div className="position-absolute left-0 right-0 bg-surface border rounded max-h-48 overflow-y-auto z-10 shadow-lg" style={{ top: 'calc(100% + 4px)' }}>
+                    {clients.map(c => (
+                      <div
+                        key={c.id}
+                        onClick={() => selectClient(c)}
+                        className="p-3 cursor-pointer border-bottom hover-bg-surface-secondary"
+                      >
+                        {c.name} (#{c.id})
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </CardBody>
+        </Card>
+
+        {/* Opis */}
+        <Card>
+          <CardBody>
+            <label className="form-label">
+              Opis
+            </label>
+            <textarea
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              placeholder="Szczegółowy opis problemu..."
+              className="input w-100"
+              style={{ minHeight: '120px', resize: 'vertical' }}
+            />
+          </CardBody>
+        </Card>
+
+        {/* Priorytet */}
+        <Card>
+          <CardBody>
+            <label className="form-label">
+              Priorytet
+            </label>
+            <div className="d-flex gap-2 flex-wrap">
+              {[TicketPriority.NORMAL, TicketPriority.HIGHER, TicketPriority.URGENT, TicketPriority.CRITICAL].map(p => (
+                <label
+                  key={p}
+                  className={`flex-1 min-w-20 p-2 text-center rounded border cursor-pointer text-sm ${priority === p ? 'border-primary bg-primary-bg text-primary font-medium' : 'border'
+                    }`}
+                >
+                  <input
+                    type="radio"
+                    name="priority"
+                    value={p}
+                    checked={priority === p}
+                    onChange={() => setPriority(p)}
+                    style={{ display: 'none' }}
+                  />
+                  {TICKET_PRIORITY_LABELS[p]}
+                </label>
+              ))}
+            </div>
+          </CardBody>
+        </Card>
+
+        {/* Zgłaszający (opcjonalnie) */}
+        <Card>
+          <CardBody>
+            <label className="form-label">
+              Zgłaszający (opcjonalnie)
+            </label>
+            <div className="d-flex gap-2">
               <input
                 type="text"
-                value={subject}
-                onChange={(e) => setSubject(e.target.value)}
-                placeholder="Krótki opis problemu..."
-                style={{
-                  width: '100%',
-                  padding: 'var(--spacing-3)',
-                  borderRadius: 'var(--border-radius)',
-                  border: '1px solid var(--color-border)',
-                  fontSize: 'var(--font-size-base)'
-                }}
-                required
+                value={requestorName}
+                onChange={(e) => setRequestorName(e.target.value)}
+                placeholder="Imię i nazwisko"
+                className="input flex-1"
               />
-            </CardBody>
-          </Card>
-
-          {/* Klient */}
-          <Card>
-            <CardBody style={{ padding: 'var(--spacing-3)' }}>
-              <label style={{ display: 'block', marginBottom: 'var(--spacing-2)', fontWeight: 'var(--font-weight-medium)', color: 'var(--color-text-primary)' }}>
-                Klient
-              </label>
-              {customerId ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-2)' }}>
-                  <div style={{
-                    flex: 1,
-                    padding: 'var(--spacing-3)',
-                    backgroundColor: 'var(--color-surface-secondary)',
-                    borderRadius: 'var(--border-radius)'
-                  }}>
-                    {customerName} (#{customerId})
-                  </div>
-                  <Button variant="ghost" onClick={clearClient} type="button">
-                    ×
-                  </Button>
-                </div>
-              ) : (
-                <div style={{ position: 'relative' }}>
-                  <input
-                    type="text"
-                    value={clientSearch}
-                    onChange={(e) => handleClientSearch(e.target.value)}
-                    onFocus={() => setShowClientSearch(true)}
-                    placeholder="Szukaj klienta..."
-                    style={{
-                      width: '100%',
-                      padding: 'var(--spacing-3)',
-                      borderRadius: 'var(--border-radius)',
-                      border: '1px solid var(--color-border)',
-                      fontSize: 'var(--font-size-base)'
-                    }}
-                  />
-                  {showClientSearch && clients.length > 0 && (
-                    <div style={{
-                      position: 'absolute',
-                      top: '100%',
-                      left: 0,
-                      right: 0,
-                      backgroundColor: 'var(--color-surface)',
-                      border: '1px solid var(--color-border)',
-                      borderRadius: 'var(--border-radius)',
-                      maxHeight: '200px',
-                      overflowY: 'auto',
-                      zIndex: 10
-                    }}>
-                      {clients.map(c => (
-                        <div
-                          key={c.id}
-                          onClick={() => selectClient(c)}
-                          style={{
-                            padding: 'var(--spacing-3)',
-                            cursor: 'pointer',
-                            borderBottom: '1px solid var(--color-border)'
-                          }}
-                        >
-                          {c.name} (#{c.id})
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </CardBody>
-          </Card>
-
-          {/* Opis */}
-          <Card>
-            <CardBody style={{ padding: 'var(--spacing-3)' }}>
-              <label style={{ display: 'block', marginBottom: 'var(--spacing-2)', fontWeight: 'var(--font-weight-medium)', color: 'var(--color-text-primary)' }}>
-                Opis
-              </label>
-              <textarea
-                value={body}
-                onChange={(e) => setBody(e.target.value)}
-                placeholder="Szczegółowy opis problemu..."
-                style={{
-                  width: '100%',
-                  minHeight: '100px',
-                  padding: 'var(--spacing-3)',
-                  borderRadius: 'var(--border-radius)',
-                  border: '1px solid var(--color-border)',
-                  fontSize: 'var(--font-size-base)',
-                  resize: 'vertical'
-                }}
+              <input
+                type="tel"
+                value={requestorPhone}
+                onChange={(e) => setRequestorPhone(e.target.value)}
+                placeholder="Telefon"
+                className="input"
+                style={{ width: '120px' }}
               />
-            </CardBody>
-          </Card>
+            </div>
+          </CardBody>
+        </Card>
 
-          {/* Priorytet */}
-          <Card>
-            <CardBody style={{ padding: 'var(--spacing-3)' }}>
-              <label style={{ display: 'block', marginBottom: 'var(--spacing-2)', fontWeight: 'var(--font-weight-medium)', color: 'var(--color-text-primary)' }}>
-                Priorytet
-              </label>
-              <div style={{ display: 'flex', gap: 'var(--spacing-2)', flexWrap: 'wrap' }}>
-                {[TicketPriority.NORMAL, TicketPriority.HIGHER, TicketPriority.URGENT, TicketPriority.CRITICAL].map(p => (
-                  <label
-                    key={p}
-                    style={{
-                      flex: 1,
-                      minWidth: '80px',
-                      padding: 'var(--spacing-2)',
-                      textAlign: 'center',
-                      borderRadius: 'var(--border-radius)',
-                      border: priority === p ? '2px solid var(--color-primary)' : '1px solid var(--color-border)',
-                      backgroundColor: priority === p ? 'var(--color-primary-bg)' : 'var(--color-surface)',
-                      cursor: 'pointer',
-                      fontSize: 'var(--font-size-sm)'
-                    }}
-                  >
-                    <input
-                      type="radio"
-                      name="priority"
-                      value={p}
-                      checked={priority === p}
-                      onChange={() => setPriority(p)}
-                      style={{ display: 'none' }}
-                    />
-                    {TICKET_PRIORITY_LABELS[p]}
-                  </label>
-                ))}
-              </div>
-            </CardBody>
-          </Card>
-
-          {/* Zgłaszający (opcjonalnie) */}
-          <Card>
-            <CardBody style={{ padding: 'var(--spacing-3)' }}>
-              <label style={{ display: 'block', marginBottom: 'var(--spacing-2)', fontWeight: 'var(--font-weight-medium)', color: 'var(--color-text-primary)' }}>
-                Zgłaszający (opcjonalnie)
-              </label>
-              <div style={{ display: 'flex', gap: 'var(--spacing-2)' }}>
-                <input
-                  type="text"
-                  value={requestorName}
-                  onChange={(e) => setRequestorName(e.target.value)}
-                  placeholder="Imię i nazwisko"
-                  style={{
-                    flex: 1,
-                    padding: 'var(--spacing-3)',
-                    borderRadius: 'var(--border-radius)',
-                    border: '1px solid var(--color-border)',
-                    fontSize: 'var(--font-size-base)'
-                  }}
-                />
-                <input
-                  type="tel"
-                  value={requestorPhone}
-                  onChange={(e) => setRequestorPhone(e.target.value)}
-                  placeholder="Telefon"
-                  style={{
-                    width: '120px',
-                    padding: 'var(--spacing-3)',
-                    borderRadius: 'var(--border-radius)',
-                    border: '1px solid var(--color-border)',
-                    fontSize: 'var(--font-size-base)'
-                  }}
-                />
-              </div>
-            </CardBody>
-          </Card>
-
-          {/* Submit */}
-          <Button
-            type="submit"
-            variant="primary"
-            block
-            disabled={submitting || !queueId || !subject.trim()}
-            style={{ padding: 'var(--spacing-4)', fontSize: 'var(--font-size-lg)' }}
-          >
-            <FaTicketAlt /> {submitting ? 'Tworzenie...' : 'Utwórz zgłoszenie'}
-          </Button>
-        </div>
+        {/* Submit */}
+        <Button
+          type="submit"
+          variant="primary"
+          block
+          disabled={submitting || !queueId || !subject.trim()}
+          className="p-4 text-lg"
+        >
+          <FaTicketAlt /> {submitting ? 'Tworzenie...' : 'Utwórz zgłoszenie'}
+        </Button>
       </form>
     </div>
   );

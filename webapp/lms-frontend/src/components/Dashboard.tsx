@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FaTicketAlt, FaServer, FaUsers, FaWifi } from 'react-icons/fa';
-import { Card, CardBody, Button } from './ui';
 import { api } from '../services/api';
-import StatsWidget from './dashboard/StatsWidget';
+import DashboardHeader from './dashboard/DashboardHeader';
 import QuickActions from './dashboard/QuickActions';
 import UrgentTasks from './dashboard/UrgentTasks';
+import NetworkStatus from './dashboard/NetworkStatus';
+import MyWork from './dashboard/MyWork';
 import GlobalSearch from './GlobalSearch';
 
 interface DashboardStats {
@@ -13,26 +13,37 @@ interface DashboardStats {
     new: number;
     open: number;
     resolved: number;
-    total: number;
+  };
+  my_tickets: {
+    new: number;
+    open: number;
   };
   nodes: {
-    total: number;
-    active: number;
-    inactive: number;
     online: number;
-    with_warning: number;
+    total: number;
   };
   customers: {
     total: number;
     active: number;
   };
   urgent: Array<{
-    type: 'ticket' | 'node';
+    type: 'ticket' | 'node' | 'event';
     id: number;
     subject?: string;
     name?: string;
+    title?: string;
     deadline?: number;
+    begintime?: number;
+    eventtype?: number;
     state?: number;
+    customername?: string;
+  }>;
+  events_today: Array<{
+    type: 'event';
+    id: number;
+    title: string;
+    begintime: number;
+    eventtype: number;
     customername?: string;
   }>;
 }
@@ -82,6 +93,12 @@ const Dashboard: React.FC = () => {
     fetchStats();
   }, [navigate]);
 
+  const handleLogout = () => {
+    localStorage.removeItem('jwt_token');
+    localStorage.removeItem('user_data');
+    navigate('/login');
+  };
+
   if (loading) {
     return (
       <div className="container" style={{ marginTop: 'var(--spacing-12)', textAlign: 'center' }}>
@@ -99,9 +116,19 @@ const Dashboard: React.FC = () => {
         <div className="alert alert-error">
           <strong>Błąd:</strong> {error}
         </div>
-        <Button variant="primary" onClick={() => window.location.reload()}>
+        <button
+          onClick={() => window.location.reload()}
+          style={{
+            padding: 'var(--spacing-3) var(--spacing-4)',
+            background: 'var(--color-primary)',
+            color: 'white',
+            border: 'none',
+            borderRadius: 'var(--radius-md)',
+            cursor: 'pointer'
+          }}
+        >
           Odśwież
-        </Button>
+        </button>
       </div>
     );
   }
@@ -110,179 +137,37 @@ const Dashboard: React.FC = () => {
     return null;
   }
 
+  // Combine urgent tickets and events_today for UrgentTasks component
+  const allUrgent = [...stats.urgent, ...stats.events_today];
+
   return (
     <div className="container">
-      {/* Sekcja powitalna */}
-      <div style={{ marginBottom: 'var(--spacing-6)' }}>
-        <h1 className="page-title">
-          {userName ? `Witaj, ${userName}` : 'Dashboard'}
-        </h1>
-        <p style={{ color: 'var(--color-text-secondary)', margin: 'var(--spacing-1) 0 0 0' }}>
-          Przegląd sytuacji
-        </p>
-      </div>
+      {/* SEKCJA: Header (Mobile-First) */}
+      <DashboardHeader userName={userName} onLogout={handleLogout} />
 
       {/* Globalne wyszukiwanie */}
       <div style={{ marginBottom: 'var(--spacing-4)' }}>
         <GlobalSearch />
       </div>
 
-      {/* Quick Actions */}
+      {/* SEKCJA 1: Quick Actions (2x2 Grid) */}
       <QuickActions />
 
-      {/* Widgety statystyk */}
-      <div style={{ marginBottom: 'var(--spacing-6)' }}>
-        <h3 
-          style={{ 
-            fontSize: 'var(--font-size-lg)',
-            fontWeight: 'var(--font-weight-semibold)',
-            marginBottom: 'var(--spacing-3)',
-            color: 'var(--color-text-primary)'
-          }}
-        >
-          Statystyki
-        </h3>
-        <div 
-          style={{ 
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-            gap: 'var(--spacing-3)'
-          }}
-        >
-          <StatsWidget
-            value={stats.tickets.new}
-            label="Nowe zgłoszenia"
-            icon={FaTicketAlt}
-            color="error"
-            onClick={() => navigate('/tickets?status=0')}
-          />
-          <StatsWidget
-            value={stats.tickets.open}
-            label="Otwarte zgłoszenia"
-            icon={FaTicketAlt}
-            color="warning"
-            onClick={() => navigate('/tickets?status=1')}
-          />
-          <StatsWidget
-            value={stats.nodes.total}
-            label="Komputery"
-            icon={FaServer}
-            color="info"
-            onClick={() => navigate('/nodes')}
-          />
-          <StatsWidget
-            value={stats.customers.total}
-            label="Klienci"
-            icon={FaUsers}
-            color="primary"
-            onClick={() => navigate('/clients')}
-          />
+      {/* SEKCJA 2: Pilne (Urgent + Events Today) */}
+      {allUrgent.length > 0 && (
+        <div style={{ marginBottom: 'var(--spacing-4)' }}>
+          <UrgentTasks tasks={allUrgent} />
         </div>
-      </div>
-
-      {/* Pilne zadania */}
-      {stats.urgent && stats.urgent.length > 0 && (
-        <UrgentTasks tasks={stats.urgent} />
       )}
 
-      {/* Dodatkowe informacje */}
-      <div style={{ marginBottom: 'var(--spacing-6)' }}>
-        <Card>
-          <CardBody>
-            <div 
-              style={{ 
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-                gap: 'var(--spacing-4)',
-                textAlign: 'center'
-              }}
-            >
-              <div>
-                <div style={{ fontSize: 'var(--font-size-2xl)', fontWeight: 'var(--font-weight-bold)', color: 'var(--color-success)' }}>
-                  {stats.nodes.online}
-                </div>
-                <div style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)' }}>
-                  Komputery online
-                </div>
-              </div>
-              <div>
-                <div style={{ fontSize: 'var(--font-size-2xl)', fontWeight: 'var(--font-weight-bold)', color: 'var(--color-warning)' }}>
-                  {stats.nodes.with_warning}
-                </div>
-                <div style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)' }}>
-                  Komputery z ostrzeżeniem
-                </div>
-              </div>
-              <div>
-                <div style={{ fontSize: 'var(--font-size-2xl)', fontWeight: 'var(--font-weight-bold)', color: 'var(--color-primary)' }}>
-                  {stats.tickets.resolved}
-                </div>
-                <div style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)' }}>
-                  Rozwiązane zgłoszenia
-                </div>
-              </div>
-            </div>
-          </CardBody>
-        </Card>
-      </div>
+      {/* SEKCJA 3: Network Status (Online/Total) */}
+      <NetworkStatus online={stats.nodes.online} total={stats.nodes.total} />
 
-      {/* Szybki dostęp do sekcji */}
-      <div style={{ marginBottom: 'var(--spacing-6)' }}>
-        <h3 
-          style={{ 
-            fontSize: 'var(--font-size-lg)',
-            fontWeight: 'var(--font-weight-semibold)',
-            marginBottom: 'var(--spacing-3)',
-            color: 'var(--color-text-primary)'
-          }}
-        >
-          Szybki dostęp
-        </h3>
-        <div 
-          style={{ 
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-            gap: 'var(--spacing-3)'
-          }}
-        >
-          <Button 
-            variant="primary" 
-            block
-            onClick={() => navigate('/clients')}
-            style={{ padding: 'var(--spacing-4)' }}
-          >
-            <span style={{ marginRight: 'var(--spacing-2)' }}><FaUsers /></span>
-            Wszyscy klienci
-          </Button>
-          <Button 
-            variant="error" 
-            block
-            onClick={() => navigate('/tickets')}
-            style={{ padding: 'var(--spacing-4)' }}
-          >
-            <span style={{ marginRight: 'var(--spacing-2)' }}><FaTicketAlt /></span>
-            Wszystkie zgłoszenia
-          </Button>
-          <Button
-            variant="primary"
-            block
-            onClick={() => navigate('/nodes')}
-            style={{ padding: 'var(--spacing-4)' }}
-          >
-            <span style={{ marginRight: 'var(--spacing-2)' }}><FaServer /></span>
-            Wszystkie komputery
-          </Button>
-          <Button 
-            variant="success" 
-            block
-            onClick={() => navigate('/map')}
-            style={{ padding: 'var(--spacing-4)' }}
-          >
-            <span style={{ marginRight: 'var(--spacing-2)' }}><FaWifi /></span>
-            Mapa
-          </Button>
-        </div>
-      </div>
+      {/* SEKCJA 4: My Work */}
+      <MyWork
+        myTickets={stats.my_tickets}
+        queueTickets={stats.tickets.new}
+      />
     </div>
   );
 };

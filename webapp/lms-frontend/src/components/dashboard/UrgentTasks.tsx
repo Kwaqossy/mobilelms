@@ -1,14 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FaExclamationTriangle, FaClock, FaServer } from 'react-icons/fa';
+import { FaExclamationTriangle, FaClock, FaServer, FaCalendarAlt } from 'react-icons/fa';
 import { Card, CardBody, Badge } from '../ui';
 
 interface UrgentTask {
-  type: 'ticket' | 'node';
+  type: 'ticket' | 'node' | 'event';
   id: number;
   subject?: string;
   name?: string;
+  title?: string;
   deadline?: number;
+  begintime?: number;
+  eventtype?: number;
   state?: number;
   customername?: string;
 }
@@ -34,18 +37,25 @@ const UrgentTasks: React.FC<UrgentTasksProps> = ({ tasks }) => {
 
   const formatDeadline = (deadline: number) => {
     const diff = deadline - now;
-    
+
     if (diff < 0) {
       return 'Przeterminowane';
     }
-    
+
     const hours = Math.floor(diff / 3600);
     const minutes = Math.floor((diff % 3600) / 60);
-    
+
     if (hours > 0) {
       return `Za ${hours}h ${minutes > 0 ? minutes + 'm' : ''}`;
     }
     return `Za ${minutes}m`;
+  };
+
+  const formatEventTime = (timestamp: number) => {
+    const date = new Date(timestamp * 1000);
+    const hours = date.getHours().toString().padStart(2, '0');
+    const minutes = date.getMinutes().toString().padStart(2, '0');
+    return `${hours}:${minutes}`;
   };
 
   const getStatusLabel = (state?: number) => {
@@ -59,24 +69,26 @@ const UrgentTasks: React.FC<UrgentTasksProps> = ({ tasks }) => {
       navigate(`/tickets/${task.id}`);
     } else if (task.type === 'node') {
       navigate(`/nodes/${task.id}`);
+    } else if (task.type === 'event') {
+      navigate(`/timetable/${task.id}`);
     }
   };
 
   return (
     <div style={{ marginBottom: 'var(--spacing-6)' }}>
-        <div 
-          style={{ 
-            display: 'flex',
-            alignItems: 'center',
-            gap: 'var(--spacing-2)',
-            marginBottom: 'var(--spacing-3)'
-          }}
-        >
-          <div style={{ color: 'var(--color-error)' }}>
-            <FaExclamationTriangle />
-          </div>
-        <h3 
-          style={{ 
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 'var(--spacing-2)',
+          marginBottom: 'var(--spacing-3)'
+        }}
+      >
+        <div style={{ color: 'var(--color-error)' }}>
+          <FaExclamationTriangle />
+        </div>
+        <h3
+          style={{
             fontSize: 'var(--font-size-lg)',
             fontWeight: 'var(--font-weight-semibold)',
             color: 'var(--color-text-primary)',
@@ -88,19 +100,21 @@ const UrgentTasks: React.FC<UrgentTasksProps> = ({ tasks }) => {
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-2)' }}>
         {tasks.slice(0, 5).map((task) => (
-          <Card 
+          <Card
             key={`${task.type}-${task.id}`}
             clickable
             onClick={() => handleClick(task)}
           >
             <CardBody style={{ padding: 'var(--spacing-3)' }}>
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 'var(--spacing-3)' }}>
-                <div 
+                <div
                   style={{
-                    width: '40px',
+                    width: ' 40px',
                     height: '40px',
                     borderRadius: 'var(--border-radius-full)',
-                    backgroundColor: task.type === 'ticket' ? 'var(--color-warning)' : 'var(--color-error)',
+                    backgroundColor: task.type === 'ticket' ? 'var(--color-warning)' :
+                      task.type === 'event' ? 'var(--color-primary)' :
+                        'var(--color-error)',
                     color: 'var(--color-text-inverse)',
                     display: 'flex',
                     alignItems: 'center',
@@ -108,12 +122,12 @@ const UrgentTasks: React.FC<UrgentTasksProps> = ({ tasks }) => {
                     flexShrink: 0
                   }}
                 >
-                  {task.type === 'ticket' ? <FaClock /> : <FaServer />}
+                  {task.type === 'ticket' ? <FaClock /> : task.type === 'event' ? <FaCalendarAlt /> : <FaServer />}
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-2)', marginBottom: 'var(--spacing-1)' }}>
                     <strong style={{ fontSize: 'var(--font-size-base)', color: 'var(--color-text-primary)' }}>
-                      {task.type === 'ticket' ? task.subject : task.name}
+                      {task.type === 'ticket' ? task.subject : task.type === 'event' ? task.title : task.name}
                     </strong>
                     {task.state !== undefined && (
                       <Badge variant={task.state === 0 ? 'error' : 'warning'}>
@@ -129,6 +143,11 @@ const UrgentTasks: React.FC<UrgentTasksProps> = ({ tasks }) => {
                   {task.deadline && (
                     <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-error)', fontWeight: 'var(--font-weight-medium)' }}>
                       {formatDeadline(task.deadline)}
+                    </div>
+                  )}
+                  {task.begintime && (
+                    <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-primary)', fontWeight: 'var(--font-weight-medium)' }}>
+                      {formatEventTime(task.begintime)}
                     </div>
                   )}
                 </div>

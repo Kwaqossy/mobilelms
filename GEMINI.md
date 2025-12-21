@@ -4,11 +4,33 @@ Ten dokument zawiera podsumowanie projektu LMS, jego strukturę oraz kluczowe in
 
 ## 1. Mapa Dokumentacji Technicznej
 Pełna dokumentacja projektu znajduje się w katalogu `docs/`. Kluczowe pliki to:
+
+### Fundamenty i Architektura
 *   [INDEX.md](file:///var/www/html/lms/docs/INDEX.md) - Główny spis treści dokumentacji.
-*   [ARCHITECTURE.md](file:///var/www/html/lms/docs/ARCHITECTURE.md) - Detale architektury backendu i frontendu.
-*   [API.md](file:///var/www/html/lms/docs/API.md) - Dokumentacja endpointów REST API.
-*   [MOBILE_APP_REFERENCE.md](file:///var/www/html/lms/docs/MOBILE_APP_REFERENCE.md) - Referencje bazodanowe i logika biznesowa dla aplikacji mobilnej.
+*   [ARCHITECTURE.md](file:///var/www/html/lms/docs/ARCHITECTURE.md) - Architektura systemu, przepływ danych i wzorce.
+*   [API.md](file:///var/www/html/lms/docs/API.md) - Dokumentacja endpointów REST API i autoryzacji JWT.
+*   [api_documentation.yaml](file:///var/www/html/lms/api_documentation.yaml) - Specyfikacja OpenAPI (Swagger).
 *   [ACL.md](file:///var/www/html/lms/docs/ACL.md) - Szczegóły systemu uprawnień.
+*   [MOBILE_APP_REFERENCE.md](file:///var/www/html/lms/docs/MOBILE_APP_REFERENCE.md) - Referencje bazy danych i logika biznesowa PWA.
+
+### Rozwój i Standardy
+*   [WORKFLOWS.md](file:///var/www/html/lms/docs/WORKFLOWS.md) - Przepływy pracy (Zasada 3 kroków: Plan → Implementacja → Weryfikacja).
+*   [CODING_STANDARDS.md](file:///var/www/html/lms/docs/CODING_STANDARDS.md) - Standardy kodowania i best practices.
+*   [GIT.md](file:///var/www/html/lms/docs/GIT.md) - Standardy commitów i workflow Git.
+*   [TODO.md](file:///var/www/html/lms/docs/TODO.md) - Roadmapa, lista zadań i znane błędy.
+
+### Moduły i UI/UX
+*   [FORMS_DESIGN.md](file:///var/www/html/lms/docs/FORMS_DESIGN.md) - Projektowanie złożonych formularzy i integracja z GUS.
+*   [UX_PRINCIPLES.md](file:///var/www/html/lms/docs/UX_PRINCIPLES.md) - Zasady UX dla aplikacji mobilnej w terenie.
+*   [DASHBOARD.md](file:///var/www/html/lms/docs/DASHBOARD.md) - Struktura i logika dashboardu.
+*   [TICKETS_FEATURE_PLAN.md](file:///var/www/html/lms/docs/TICKETS_FEATURE_PLAN.md) - Plan rozwoju modułu zgłoszeń (Helpdesk).
+*   [NETWORK_MAP.md](file:///var/www/html/lms/docs/NETWORK_MAP.md) - Dokumentacja mapy sieci i węzłów.
+
+### Utrzymanie i Operacje
+*   [DEPLOYMENT.md](file:///var/www/html/lms/docs/DEPLOYMENT.md) - Instrukcje wdrożeniowe, konfiguracja Apache i SSL.
+*   [TROUBLESHOOTING.md](file:///var/www/html/lms/docs/TROUBLESHOOTING.md) - Rozwiązywanie problemów i system logowania API.
+*   [QUICK_START.md](file:///var/www/html/lms/QUICK_START.md) - Szybki start deweloperski.
+*   [TESTING.md](file:///var/www/html/lms/TESTING.md) - Procedury i skrypty testowe.
 
 ## 2. Cel Projektu i Architektura
 
@@ -32,10 +54,24 @@ LMS (LAN Management System) to kompleksowa aplikacja do zarządzania sieciami LA
 *   **Stack:** React, Vite, TS, Bootstrap (stylizacja), Lucide React (ikony).
 *   **Budowanie:** `npm run build` wewnątrz katalogu frontendu. Pliki wynikowe trafiają do `dist/`.
 
-### Narzędzia MCP (Zalecane użycie)
-*   **mysql:** Używaj do sprawdzania danych i struktury bazy `lms`.
-*   **filesystem:** Główne repozytorium to `/var/www/html/lms`.
-*   **puppeteer:** Używaj do weryfikacji zmian w interfejsie PWA na różnych rozdzielczościach.
+### Narzędzia i Integracje
+
+W projekcie korzystamy z dwóch rodzajów narzędzi, które uzupełniają się nawzajem:
+
+#### 1. Natywne Narzędzia Antigravity (Zalecane)
+Jako agent AI mam bezpośredni dostęp do systemu poprzez wbudowane funkcje:
+*   **Filesystem:** Bezpośredni odczyt/zapis plików w `/var/www/html/lms`.
+*   **Terminal:** Wykonywanie komend shell, sprawdzanie statusów procesów (PM2), logów Apache, etc.
+*   **Browser:** Interakcja z aplikacją PWA przez Puppeteera (testowanie UI/UX).
+
+#### 2. Serwery MCP (Zarządzane przez PM2)
+W katalogu `.mcp/` znajduje się konfiguracja dedykowanych serwerów MCP, które mogą być używane przez inne procesy lub jako rozszerzenia:
+*   **lms-db:** Dostęp do bazy MariaDB (używa `dbhub.toml`). Status: `online` (PM2).
+*   **lms-filesystem:** Dodatkowa warstwa dostępu do plików. Status: `online` (PM2).
+*   **lms-git:** Operacje na repozytorium Git. Status: `online` (PM2).
+*   **lms-puppeteer:** Osobna instancja Puppeteera. Status: `online` (PM2).
+
+**Zasada działania:** Ja (jako agent) używam swoich natywnych narzędzi "pod maską", co pozwala mi na szybszą i bardziej precyzyjną pracę. Serwery MCP w PM2 zapewniają stałą infrastrukturę dostępną dla całego środowiska deweloperskiego.
 
 ## 4. Struktura Projektu
 

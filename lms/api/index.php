@@ -1992,13 +1992,14 @@ function handle_dashboard_stats() {
         $helpdesk = new LMSHelpdeskManager($DB, $auth, null, $SYSLOG);
         $nodeManager = new LMSNodeManager($DB, $auth, $LMSCache, $SYSLOG);
         
-        // Statystyki zgłoszeń
+        $userid = Auth::GetCurrentUser();
+        
+        // Statystyki zgłoszeń (globalne)
         $rtStats = $LMS->RTStats();
         $ticketStats = [
             'new' => 0,
             'open' => 0,
-            'resolved' => 0,
-            'total' => 0
+            'resolved' => 0
         ];
         
         if ($rtStats && is_array($rtStats)) {
@@ -2007,17 +2008,52 @@ function handle_dashboard_stats() {
                 $ticketStats['open'] += (int)($stat['opened'] ?? 0);
                 $ticketStats['resolved'] += (int)($stat['resolved'] ?? 0);
             }
-            $ticketStats['total'] = $ticketStats['new'] + $ticketStats['open'] + $ticketStats['resolved'];
         }
         
-        // Statystyki węzłów
+        // Moje zgłoszenia (filtrowane per user)
+        $myTickets = [
+            'new' => 0,
+            'open' => 0
+        ];
+        
+        $categories = $helpdesk->GetUserCategories($userid);
+        if (!empty($categories)) {
+            $catids = [];
+            foreach ($categories as $category) {
+                $catids[] = $category['id'];
+            }
+            
+            $myNew = $DB->GetOne(
+                'SELECT COUNT(DISTINCT t.id)
+                FROM rttickets t
+                LEFT JOIN rtticketcategories tc ON t.id = tc.ticketid
+                LEFT JOIN rtrights r ON r.queueid = t.queueid AND r.userid = ?
+                WHERE tc.categoryid IN (' . implode(',', $catids) . ')
+                AND (r.rights > 0 OR t.owner = ? OR t.verifierid = ?)
+                AND t.state = ' . RT_NEW,
+                [$userid, $userid, $userid]
+            );
+            
+            $myOpen = $DB->GetOne(
+                'SELECT COUNT(DISTINCT t.id)
+                FROM rttickets t
+                LEFT JOIN rtticketcategories tc ON t.id = tc.ticketid
+                LEFT JOIN rtrights r ON r.queueid = t.queueid AND r.userid = ?
+                WHERE tc.categoryid IN (' . implode(',', $catids) . ')
+                AND (r.rights > 0 OR t.owner = ? OR t.verifierid = ?)
+                AND t.state = ' . RT_OPEN,
+                [$userid, $userid, $userid]
+            );
+            
+            $myTickets['new'] = (int)$myNew;
+            $myTickets['open'] = (int)$myOpen;
+        }
+        
+        // Statystyki węzłów (bez with_warning)
         $nodeStats = $LMS->NodeStats();
         $nodes = [
-            'total' => (int)($nodeStats['connected'] ?? 0) + (int)($nodeStats['disconnected'] ?? 0),
-            'active' => (int)($nodeStats['connected'] ?? 0),
-            'inactive' => (int)($nodeStats['disconnected'] ?? 0),
             'online' => (int)($nodeStats['online'] ?? 0),
-            'with_warning' => (int)($nodeStats['withwarning'] ?? 0)
+            'total' => (int)($nodeStats['connected'] ?? 0) + (int)($nodeStats['disconnected'] ?? 0)
         ];
         
         // Statystyki klientów
@@ -2036,8 +2072,6 @@ function handle_dashboard_stats() {
         
         // Pilne zadania - zgłoszenia z deadline w ciągu 24h
         $urgentTickets = [];
-        $userid = Auth::GetCurrentUser();
-        $categories = $helpdesk->GetUserCategories($userid);
         
         if (!empty($categories)) {
             $catids = [];
@@ -2059,7 +2093,7 @@ function handle_dashboard_stats() {
                 AND t.deadline > 0 AND t.deadline <= ?
                 AND t.state NOT IN (' . RT_RESOLVED . ', ' . RT_DEAD . ')
                 ORDER BY t.deadline ASC
-                LIMIT 10',
+                LIMIT 5',
                 [$userid, $userid, $userid, $deadlineThreshold]
             );
             
@@ -2077,34 +2111,44 @@ function handle_dashboard_stats() {
             }
         }
         
-        // Węzły z problemami (z warning)
-        $problemNodes = [];
-        if ($nodes['with_warning'] > 0) {
-            $problemNodesList = $DB->GetAll(
-                'SELECT n.id, n.name, c.lastname, c.name AS firstname
-                FROM nodes n
-                JOIN customerview c ON n.ownerid = c.id
-                WHERE n.warning = 1 AND n.deleted = 0
-                LIMIT 5'
-            );
-            
-            if ($problemNodesList) {
-                foreach ($problemNodesList as $node) {
-                    $problemNodes[] = [
-                        'type' => 'node',
-                        'id' => (int)$node['id'],
-                        'name' => $node['name'],
-                        'customername' => trim(($node['lastname'] ?? '') . ' ' . ($node['firstname'] ?? ''))
-                    ];
-                }
+        // Wydarzenia dzisiejsze (events_today)
+        $eventsToday = [];
+        $todayStart = mktime(0, 0, 0);
+        $todayEnd = mktime(23, 59, 59);
+        
+        $todayEvents = $DB->GetAll(
+            'SELECT e.id, e.title, e.begintime, e.type, c.name AS customername
+            FROM events e
+            LEFT JOIN eventassignments ea ON e.id = ea.eventid
+            LEFT JOIN customers c ON e.customerid = c.id
+            WHERE (ea.userid = ? OR e.userid = ?)
+            AND e.begintime >= ? AND e.begintime <= ?
+            AND e.closed = 0
+            ORDER BY e.begintime ASC
+            LIMIT 5',
+            [$userid, $userid, $todayStart, $todayEnd]
+        );
+        
+        if ($todayEvents) {
+            foreach ($todayEvents as $event) {
+                $eventsToday[] = [
+                    'type' => 'event',
+                    'id' => (int)$event['id'],
+                    'title' => $event['title'],
+                    'begintime' => (int)$event['begintime'],
+                    'eventtype' => (int)($event['type'] ?? 0),
+                    'customername' => $event['customername'] ?? ''
+                ];
             }
         }
         
         $result = [
             'tickets' => $ticketStats,
+            'my_tickets' => $myTickets,
             'nodes' => $nodes,
             'customers' => $customers,
-            'urgent' => array_merge($urgentTickets, $problemNodes)
+            'urgent' => $urgentTickets,
+            'events_today' => $eventsToday
         ];
         
         http_response_code(200);

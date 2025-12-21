@@ -63,7 +63,6 @@ const AddNodeFormNew: React.FC = () => {
   const [errors, setErrors] = useState<FormErrors>({});
   const [networks, setNetworks] = useState<Network[]>([]);
   const [availableIPs, setAvailableIPs] = useState<string[]>([]);
-  const [firstFreeIp, setFirstFreeIp] = useState<string | null>(null);
   const [firstFreeLoading, setFirstFreeLoading] = useState(false);
 
   const [formData, setFormData] = useState<NodeFormData>({
@@ -100,16 +99,15 @@ const AddNodeFormNew: React.FC = () => {
   useEffect(() => {
     const fetchSuggestions = async () => {
       if (formData.netid) {
-        setFirstFreeIp(null);
+        setFormData(prev => ({ ...prev, ipaddr: '' })); // Clear IP when network changes
         setFirstFreeLoading(true);
         try {
           const result = await api.getSuggestedIps(formData.netid);
           if (result?.ips) {
             setAvailableIPs(result.ips);
-            // Auto-fill if IP is empty or currently set to a suggestion from previous network
-            if (!formData.ipaddr && result.ips.length > 0) {
+            // Auto-fill only if IP is empty
+            if (result.ips.length > 0) {
               setFormData(prev => ({ ...prev, ipaddr: result.ips[0] }));
-              setFirstFreeIp(result.ips[0]);
             }
           }
         } catch (err) {
@@ -122,26 +120,6 @@ const AddNodeFormNew: React.FC = () => {
 
     fetchSuggestions();
   }, [formData.netid]);
-
-  const handlePickFirstFreeIp = async () => {
-    if (!formData.netid) {
-      return;
-    }
-
-    setFirstFreeLoading(true);
-    try {
-      const result = await api.getFirstFreeIp(formData.netid);
-      if (result?.ip) {
-        setFirstFreeIp(result.ip);
-        setFormData(prev => ({ ...prev, ipaddr: result.ip }));
-      }
-    } catch (err: unknown) {
-      console.error('Error fetching first free IP:', err);
-      alert(err instanceof Error ? err.message : 'Nie udało się pobrać pierwszego wolnego IP');
-    } finally {
-      setFirstFreeLoading(false);
-    }
-  };
 
   const loadNetworks = async () => {
     setNetworksLoading(true);
@@ -605,7 +583,6 @@ const AddNodeFormNew: React.FC = () => {
               )}
             </div>
 
-            {/* IP Address */}
             <div>
               <label style={{
                 display: 'flex',
@@ -619,19 +596,45 @@ const AddNodeFormNew: React.FC = () => {
                 <FaNetworkWired />
                 Adres IP *
               </label>
-              <Input
-                type="text"
-                value={formData.ipaddr}
-                onChange={(e) => {
-                  setFormData(prev => ({ ...prev, ipaddr: e.target.value }));
-                  if (errors.ipaddr) {
-                    setErrors(prev => ({ ...prev, ipaddr: '' }));
-                  }
-                }}
-                placeholder="192.168.1.100"
-                disabled={loading}
-                style={{ fontFamily: 'var(--font-family-mono)' }}
-              />
+              <div style={{ position: 'relative' }}>
+                <Input
+                  type="text"
+                  list="available-ips"
+                  value={formData.ipaddr}
+                  onChange={(e) => {
+                    setFormData(prev => ({ ...prev, ipaddr: e.target.value }));
+                    if (errors.ipaddr) {
+                      setErrors(prev => ({ ...prev, ipaddr: '' }));
+                    }
+                  }}
+                  placeholder="Wybierz z listy lub wpisz adres IP"
+                  disabled={loading}
+                  style={{
+                    fontFamily: 'var(--font-family-mono)',
+                    paddingRight: firstFreeLoading ? 'var(--spacing-12)' : 'var(--spacing-2)'
+                  }}
+                />
+                <datalist id="available-ips">
+                  {availableIPs.map(ip => (
+                    <option key={ip} value={ip} />
+                  ))}
+                </datalist>
+
+                {firstFreeLoading && (
+                  <div style={{
+                    position: 'absolute',
+                    right: 'var(--spacing-3)',
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    fontSize: 'var(--font-size-xs)',
+                    color: 'var(--color-text-tertiary)',
+                    pointerEvents: 'none'
+                  }}>
+                    Pobieranie...
+                  </div>
+                )}
+              </div>
+
               {errors.ipaddr && (
                 <div style={{
                   color: 'var(--color-error)',
@@ -639,81 +642,6 @@ const AddNodeFormNew: React.FC = () => {
                   marginTop: 'var(--spacing-1)'
                 }}>
                   {errors.ipaddr}
-                </div>
-              )}
-
-              {availableIPs.length > 0 && !formData.ipaddr && (
-                <div style={{
-                  marginTop: 'var(--spacing-2)',
-                  padding: 'var(--spacing-2)',
-                  backgroundColor: 'var(--color-bg-secondary)',
-                  borderRadius: 'var(--radius-sm)',
-                  fontSize: 'var(--font-size-sm)'
-                }}>
-                  <div style={{
-                    fontWeight: 'var(--font-weight-medium)',
-                    marginBottom: 'var(--spacing-1)',
-                    color: 'var(--color-text-secondary)'
-                  }}>
-                    Sugestie wolnych IP:
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handlePickFirstFreeIp}
-                    disabled={firstFreeLoading || !formData.netid}
-                    style={{
-                      marginBottom: 'var(--spacing-2)',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 'var(--spacing-2)'
-                    }}
-                  >
-                    {firstFreeLoading ? 'Pobieranie IP...' : 'Wybierz pierwsze wolne IP'}
-                  </Button>
-                  {firstFreeIp && (
-                    <div style={{
-                      fontSize: 'var(--font-size-xs)',
-                      color: 'var(--color-text-tertiary)',
-                      marginBottom: 'var(--spacing-2)'
-                    }}>
-                      Wybrano: {firstFreeIp}
-                    </div>
-                  )}
-                  <div style={{
-                    display: 'flex',
-                    gap: 'var(--spacing-2)',
-                    flexWrap: 'wrap'
-                  }}>
-                    {availableIPs.slice(0, 5).map(ip => (
-                      <button
-                        key={ip}
-                        type="button"
-                        onClick={() => setFormData(prev => ({ ...prev, ipaddr: ip }))}
-                        style={{
-                          padding: 'var(--spacing-1) var(--spacing-2)',
-                          backgroundColor: 'var(--color-bg-primary)',
-                          border: '1px solid var(--color-border)',
-                          borderRadius: 'var(--radius-sm)',
-                          fontSize: 'var(--font-size-sm)',
-                          fontFamily: 'var(--font-family-mono)',
-                          cursor: 'pointer',
-                          color: 'var(--color-text-primary)',
-                          transition: 'all 0.2s ease'
-                        }}
-                        onMouseEnter={(e) => {
-                          e.currentTarget.style.backgroundColor = 'var(--color-primary)';
-                          e.currentTarget.style.color = 'white';
-                        }}
-                        onMouseLeave={(e) => {
-                          e.currentTarget.style.backgroundColor = 'var(--color-bg-primary)';
-                          e.currentTarget.style.color = 'var(--color-text-primary)';
-                        }}
-                      >
-                        {ip}
-                      </button>
-                    ))}
-                  </div>
                 </div>
               )}
             </div>
