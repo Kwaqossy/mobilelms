@@ -102,7 +102,7 @@ if (!defined('LIB_DIR')) {
 }
 
 require_once __DIR__ . '/../lib/common.php';
-require_once __DIR__ . '/../lib/definitions.php';
+
 
 // NIE ładuj language.php tutaj - wymaga pełnej inicjalizacji LMS z bazą danych
 // Funkcje walidacji (check_ten, check_regon, etc.) będą dostępne tylko w handlerach
@@ -189,6 +189,7 @@ function send_error($code, $message, $details = null) {
  */
 function init_lms_components() {
     global $DB, $auth, $SYSLOG, $LMS, $LMSCache;
+    global $EVENTTYPES; // Ensure EVENTTYPES from definitions.php is global
     
     // Załaduj definitions.php - zawiera stałe jak LOCATION_ADDRESS, BILLING_ADDRESS, etc.
     if (!defined('LOCATION_ADDRESS')) {

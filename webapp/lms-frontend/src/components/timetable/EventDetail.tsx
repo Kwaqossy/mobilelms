@@ -296,7 +296,7 @@ const EventDetail: React.FC = () => {
         ) : null
       }
 
-      < Card >
+      <Card>
         <CardBody>
           <h3>Notatka</h3>
           <textarea
@@ -315,7 +315,9 @@ const EventDetail: React.FC = () => {
             Zapisz notatkę
           </Button>
         </CardBody>
-      </Card >
+      </Card>
+
+
 
       {
         event.phones && event.phones.length > 0 ? (
