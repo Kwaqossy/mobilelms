@@ -8,6 +8,7 @@ import AppShell from './components/layout/AppShell';
 
 import TicketList from './components/tickets/TicketList';
 import TicketDetail from './components/tickets/TicketDetail';
+import TicketCreateForm from './components/tickets/TicketCreateForm';
 
 import ClientAddWizard from './components/clients/ClientAddWizard';
 
@@ -34,6 +35,7 @@ function App() {
         <Route path="/clients/:id/add-node" element={<AddNodeFormNew />} />
         <Route path="/clients/:id/add-node-old" element={<AddNodeForm />} />
         <Route path="/tickets" element={<TicketList />} />
+        <Route path="/tickets/create" element={<TicketCreateForm />} />
         <Route path="/tickets/:id" element={<TicketDetail />} />
         <Route path="/timetable" element={<TimetableList />} />
         <Route path="/timetable/new" element={<EventForm />} />

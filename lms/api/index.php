@@ -102,6 +102,7 @@ if (!defined('LIB_DIR')) {
 }
 
 require_once __DIR__ . '/../lib/common.php';
+require_once __DIR__ . '/../lib/definitions.php';
 
 // NIE ładuj language.php tutaj - wymaga pełnej inicjalizacji LMS z bazą danych
 // Funkcje walidacji (check_ten, check_regon, etc.) będą dostępne tylko w handlerach
@@ -566,6 +567,42 @@ if ($route === '/login' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     handle_get_ticket_details($matches[1]);
 } elseif (preg_match('/^\/tickets\/(\d+)\/status$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'PATCH') {
     handle_update_ticket_status($matches[1]);
+} elseif ($route === '/tickets' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    handle_create_ticket();
+} elseif (preg_match('/^\/tickets\/(\d+)$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'PATCH') {
+    handle_update_ticket($matches[1]);
+} elseif (preg_match('/^\/tickets\/(\d+)\/messages$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    handle_add_ticket_message($matches[1]);
+} elseif (preg_match('/^\/tickets\/(\d+)\/assign$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    handle_assign_ticket($matches[1]);
+} elseif ($route === '/events' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    handle_get_events();
+} elseif ($route === '/events' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    handle_create_event();
+} elseif (preg_match('/^\/events\/(\d+)$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    handle_get_event_details($matches[1]);
+} elseif (preg_match('/^\/events\/(\d+)$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'PUT') {
+    handle_update_event($matches[1]);
+} elseif (preg_match('/^\/events\/(\d+)\/close$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    handle_close_event($matches[1]);
+} elseif (preg_match('/^\/events\/(\d+)\/open$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    handle_open_event($matches[1]);
+} elseif (preg_match('/^\/events\/(\d+)\/assign$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    handle_assign_event($matches[1]);
+} elseif (preg_match('/^\/events\/(\d+)\/unassign$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    handle_unassign_event($matches[1]);
+} elseif (preg_match('/^\/events\/(\d+)\/note$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    handle_add_event_note($matches[1]);
+} elseif (preg_match('/^\/events\/(\d+)$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'DELETE') {
+    handle_delete_event($matches[1]);
+} elseif ($route === '/event-types' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    handle_get_event_types();
+} elseif ($route === '/users' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    handle_get_users();
+} elseif ($route === '/usergroups' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    handle_get_usergroups();
+} elseif ($route === '/divisions' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    handle_get_divisions();
 } elseif ($route === '/queues' && $_SERVER['REQUEST_METHOD'] === 'GET') {
     handle_get_queues();
 } elseif ($route === '/nodes' && $_SERVER['REQUEST_METHOD'] === 'GET') {
@@ -1433,18 +1470,78 @@ function handle_get_tickets() {
     api_check_permission('helpdesk_operation');
     $helpdesk = new LMSHelpdeskManager($DB, $auth, null, $SYSLOG);
     $params = [];
+
+    // Status filter: -1=nierozwiązane, -2=wszystkie, 0-7=konkretny
     if (isset($_GET['status'])) {
         $params['state'] = (int)$_GET['status'];
     } else {
-         $params['state'] = -1; 
+        $params['state'] = -1;
     }
+
+    // Owner filter: "me", "unassigned", lub user_id
+    if (isset($_GET['owner'])) {
+        if ($_GET['owner'] === 'me') {
+            $params['owner'] = AUTH_USER_ID;
+        } elseif ($_GET['owner'] === 'unassigned') {
+            $params['owner'] = -1; // brak właściciela
+        } else {
+            $params['owner'] = (int)$_GET['owner'];
+        }
+    }
+
+    // Queue filter
+    if (isset($_GET['queue_id'])) {
+        $params['queue'] = (int)$_GET['queue_id'];
+    }
+
+    // Priority filter
+    if (isset($_GET['priority'])) {
+        $params['priority'] = (int)$_GET['priority'];
+    }
+
+    // Deadline filter
+    if (isset($_GET['deadline'])) {
+        $now = time();
+        switch ($_GET['deadline']) {
+            case 'overdue':
+                $params['deadline'] = -2; // przeterminowane
+                break;
+            case 'today':
+                $params['todate'] = strtotime('today 23:59:59');
+                $params['fromdate'] = strtotime('today 00:00:00');
+                break;
+            case 'week':
+                $params['deadline'] = -3; // w ciągu 7 dni
+                break;
+        }
+    }
+
+    // Pagination
     if (isset($_GET['limit'])) {
         $params['limit'] = (int)$_GET['limit'];
     }
+    if (isset($_GET['offset'])) {
+        $params['offset'] = (int)$_GET['offset'];
+    }
+
+    // Sort
+    if (isset($_GET['sort'])) {
+        $sortMap = [
+            'deadline' => 'deadline',
+            'priority' => 'priority',
+            'createtime' => 'createtime',
+            'modtime' => 'modtime'
+        ];
+        if (isset($sortMap[$_GET['sort']])) {
+            $params['order'] = $sortMap[$_GET['sort']];
+            $params['direction'] = ($_GET['order'] ?? 'asc') === 'desc' ? 'desc' : 'asc';
+        }
+    }
+
     try {
         $tickets = $helpdesk->GetQueueContents($params);
         http_response_code(200);
-        echo json_encode($tickets);
+        echo json_encode($tickets ?: []);
     } catch (Exception $e) {
         http_response_code(500);
         echo json_encode(['error' => 'Error fetching tickets: ' . $e->getMessage()]);
@@ -1488,6 +1585,188 @@ function handle_update_ticket_status($id) {
     } catch (Exception $e) {
         http_response_code(500);
         echo json_encode(['error' => 'Error updating ticket: ' . $e->getMessage()]);
+    }
+}
+
+function handle_create_ticket() {
+    global $DB, $auth, $SYSLOG;
+    api_check_permission('helpdesk_operation');
+    $helpdesk = new LMSHelpdeskManager($DB, $auth, null, $SYSLOG);
+    $input = json_decode(file_get_contents('php://input'), true);
+
+    // Walidacja wymaganych pól
+    if (empty($input['queue_id'])) {
+        send_error(400, 'Queue ID is required');
+        return;
+    }
+    if (empty($input['subject'])) {
+        send_error(400, 'Subject is required');
+        return;
+    }
+
+    try {
+        $ticket = [
+            'queue' => (int)$input['queue_id'],
+            'subject' => trim($input['subject']),
+            'body' => trim($input['body'] ?? ''),
+            'customerid' => !empty($input['customer_id']) ? (int)$input['customer_id'] : null,
+            'priority' => isset($input['priority']) ? (int)$input['priority'] : 0,
+            'requestor' => trim($input['requestor_name'] ?? ''),
+            'requestor_phone' => trim($input['requestor_phone'] ?? ''),
+            'requestor_mail' => trim($input['requestor_email'] ?? ''),
+            'source' => 4, // RT_SOURCE_PERSONAL (zgłoszenie osobiste/mobilne)
+            'owner' => AUTH_USER_ID, // przypisz do twórcy
+        ];
+
+        if (!empty($input['deadline'])) {
+            $ticket['deadline'] = (int)$input['deadline'];
+        }
+        if (!empty($input['node_id'])) {
+            $ticket['nodeid'] = (int)$input['node_id'];
+        }
+
+        $ticketId = $helpdesk->TicketAdd($ticket);
+
+        if ($ticketId) {
+            $newTicket = $helpdesk->GetTicketContents($ticketId);
+            http_response_code(201);
+            echo json_encode([
+                'id' => $ticketId,
+                'subject' => $newTicket['subject'] ?? $ticket['subject'],
+                'state' => $newTicket['state'] ?? 0,
+                'createtime' => $newTicket['createtime'] ?? time()
+            ]);
+        } else {
+            send_error(500, 'Failed to create ticket');
+        }
+    } catch (Exception $e) {
+        send_error(500, 'Error creating ticket: ' . $e->getMessage());
+    }
+}
+
+function handle_update_ticket($id) {
+    global $DB, $auth, $SYSLOG;
+    api_check_permission('helpdesk_operation');
+    $helpdesk = new LMSHelpdeskManager($DB, $auth, null, $SYSLOG);
+    $input = json_decode(file_get_contents('php://input'), true);
+
+    // Sprawdź czy zgłoszenie istnieje
+    $ticket = $helpdesk->GetTicketContents($id);
+    if (!$ticket) {
+        send_error(404, 'Ticket not found');
+        return;
+    }
+
+    $changes = [];
+
+    if (isset($input['owner'])) {
+        $changes['owner'] = (int)$input['owner'];
+    }
+    if (isset($input['priority'])) {
+        $changes['priority'] = (int)$input['priority'];
+    }
+    if (isset($input['deadline'])) {
+        $changes['deadline'] = (int)$input['deadline'];
+    }
+    if (isset($input['state'])) {
+        $changes['state'] = (int)$input['state'];
+    }
+    if (isset($input['subject'])) {
+        $changes['subject'] = trim($input['subject']);
+    }
+
+    if (empty($changes)) {
+        send_error(400, 'No changes provided');
+        return;
+    }
+
+    try {
+        $helpdesk->TicketChange($id, $changes);
+        $updatedTicket = $helpdesk->GetTicketContents($id);
+        http_response_code(200);
+        echo json_encode($updatedTicket);
+    } catch (Exception $e) {
+        send_error(500, 'Error updating ticket: ' . $e->getMessage());
+    }
+}
+
+function handle_add_ticket_message($id) {
+    global $DB, $auth, $SYSLOG;
+    api_check_permission('helpdesk_operation');
+    $helpdesk = new LMSHelpdeskManager($DB, $auth, null, $SYSLOG);
+    $input = json_decode(file_get_contents('php://input'), true);
+
+    // Sprawdź czy zgłoszenie istnieje
+    $ticket = $helpdesk->GetTicketContents($id);
+    if (!$ticket) {
+        send_error(404, 'Ticket not found');
+        return;
+    }
+
+    if (empty($input['body'])) {
+        send_error(400, 'Message body is required');
+        return;
+    }
+
+    try {
+        $message = [
+            'ticketid' => (int)$id,
+            'body' => trim($input['body']),
+            'type' => ($input['type'] ?? 'note') === 'note' ? 1 : 0, // 1=notatka, 0=wiadomość
+            'userid' => AUTH_USER_ID,
+        ];
+
+        $messageId = $helpdesk->TicketMessageAdd($message);
+
+        if ($messageId) {
+            http_response_code(201);
+            echo json_encode([
+                'id' => $messageId,
+                'ticketid' => (int)$id,
+                'body' => $message['body'],
+                'createtime' => time(),
+                'type' => $message['type']
+            ]);
+        } else {
+            send_error(500, 'Failed to add message');
+        }
+    } catch (Exception $e) {
+        send_error(500, 'Error adding message: ' . $e->getMessage());
+    }
+}
+
+function handle_assign_ticket($id) {
+    global $DB, $auth, $SYSLOG;
+    api_check_permission('helpdesk_operation');
+    $helpdesk = new LMSHelpdeskManager($DB, $auth, null, $SYSLOG);
+
+    // Sprawdź czy zgłoszenie istnieje
+    $ticket = $helpdesk->GetTicketContents($id);
+    if (!$ticket) {
+        send_error(404, 'Ticket not found');
+        return;
+    }
+
+    try {
+        $changes = ['owner' => AUTH_USER_ID];
+
+        // Jeśli zgłoszenie jest nowe, zmień na otwarte
+        if ((int)$ticket['state'] === 0) { // RT_NEW
+            $changes['state'] = 1; // RT_OPEN
+        }
+
+        $helpdesk->TicketChange($id, $changes);
+
+        $updatedTicket = $helpdesk->GetTicketContents($id);
+        http_response_code(200);
+        echo json_encode([
+            'id' => (int)$id,
+            'owner' => AUTH_USER_ID,
+            'ownername' => $updatedTicket['ownername'] ?? null,
+            'state' => (int)$updatedTicket['state']
+        ]);
+    } catch (Exception $e) {
+        send_error(500, 'Error assigning ticket: ' . $e->getMessage());
     }
 }
 
@@ -2623,6 +2902,688 @@ function handle_get_map_status() {
     } catch (Exception $e) {
         http_response_code(500);
         echo json_encode(['error' => 'Error fetching map status: ' . $e->getMessage()]);
+    }
+}
+
+function parse_date_string($date) {
+    if ($date === null || $date === '') {
+        return null;
+    }
+    $timestamp = strtotime($date . ' 00:00:00');
+    if ($timestamp === false) {
+        return null;
+    }
+    return strtotime(date('Y-m-d 00:00:00', $timestamp));
+}
+
+function parse_time_string($time) {
+    if ($time === null || $time === '') {
+        return null;
+    }
+    if (!preg_match('/^(\d{1,2}):(\d{2})$/', $time, $matches)) {
+        return null;
+    }
+    $hour = (int)$matches[1];
+    $minute = (int)$matches[2];
+    if ($hour < 0 || $hour > 23 || $minute < 0 || $minute > 59) {
+        return null;
+    }
+    return ($hour * 3600) + ($minute * 60);
+}
+
+function parse_int_list($value) {
+    if (is_array($value)) {
+        return Utils::filterIntegers($value);
+    }
+    if ($value === null || $value === '') {
+        return [];
+    }
+    $parts = array_map('trim', explode(',', (string)$value));
+    return Utils::filterIntegers($parts);
+}
+
+function event_is_assigned_to_user($event, $user_id) {
+    if (empty($event['userlist']) || !is_array($event['userlist'])) {
+        return false;
+    }
+    foreach ($event['userlist'] as $user) {
+        if ((int)($user['id'] ?? 0) === (int)$user_id) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function event_can_modify($event) {
+    $allow_modify = ConfigHelper::getConfig(
+        'timetable.allow_modify_closed_events_newer_than',
+        ConfigHelper::getConfig('phpui.allow_modify_closed_events_newer_than', 604800)
+    );
+    $superuser = ConfigHelper::checkPrivilege('superuser');
+    if ($superuser) {
+        return true;
+    }
+    if (empty($event['closed'])) {
+        return true;
+    }
+    if (!$allow_modify) {
+        return true;
+    }
+    $closeddate = (int)($event['closeddate'] ?? 0);
+    return $closeddate > 0 && (time() - $closeddate) < $allow_modify;
+}
+
+function cast_event_fields(array $event): array {
+    $int_fields = [
+        'id',
+        'date',
+        'begintime',
+        'enddate',
+        'endtime',
+        'userid',
+        'customerid',
+        'private',
+        'closed',
+        'closeddate',
+        'closeduserid',
+        'creationdate',
+        'moddate',
+        'moduserid',
+        'type',
+        'nodeid',
+        'netnodeid',
+        'netdevid',
+        'ticketid',
+        'address_id',
+        'divisionid',
+    ];
+
+    foreach ($int_fields as $field) {
+        if (array_key_exists($field, $event) && $event[$field] !== null && $event[$field] !== '') {
+            $event[$field] = (int) $event[$field];
+        }
+    }
+
+    return $event;
+}
+
+function handle_get_events() {
+    global $LMS;
+    api_check_permission('timetable_management');
+
+    $params = [];
+    $overdue = !empty($_GET['overdue']);
+    $mine = !empty($_GET['mine']);
+    $search = trim($_GET['search'] ?? '');
+
+    if ($overdue) {
+        $params['forward'] = -1;
+        $params['closed'] = 0;
+    } else {
+        $date = parse_date_string($_GET['date'] ?? null);
+        if ($date) {
+            $params['year'] = (int)date('Y', $date);
+            $params['month'] = (int)date('n', $date);
+            $params['day'] = (int)date('j', $date);
+        }
+        $params['forward'] = isset($_GET['forward'])
+            ? (int)$_GET['forward']
+            : ConfigHelper::getConfig(
+                'timetable.default_forward_day_limit',
+                ConfigHelper::getConfig('phpui.timetable_days_forward', 7)
+            );
+    }
+
+    if (isset($_GET['closed'])) {
+        $closed = $_GET['closed'];
+        $params['closed'] = ($closed === '' || $closed === 'all') ? '' : (int)$closed;
+    }
+    if (isset($_GET['privacy'])) {
+        $params['privacy'] = (int)$_GET['privacy'];
+    }
+    if (!empty($_GET['customerid'])) {
+        $params['customerid'] = (int)$_GET['customerid'];
+    }
+    if (!empty($_GET['netnodeid'])) {
+        $params['netnodeid'] = (int)$_GET['netnodeid'];
+    }
+    if (!empty($_GET['netdevid'])) {
+        $params['netdevid'] = (int)$_GET['netdevid'];
+    }
+    if (!empty($_GET['divisionid'])) {
+        $divisionids = parse_int_list($_GET['divisionid']);
+        $params['divisionid'] = $divisionids;
+    }
+    if (!empty($_GET['userid'])) {
+        $userids = parse_int_list($_GET['userid']);
+        $params['userid'] = $userids;
+    }
+    if (!empty($_GET['type'])) {
+        $types = parse_int_list($_GET['type']);
+        $params['type'] = $types;
+    }
+    if (!empty($_GET['userand'])) {
+        $params['userand'] = (int)$_GET['userand'];
+    }
+
+    try {
+        $events = $LMS->GetEventList($params);
+        $current_user_id = defined('AUTH_USER_ID') ? AUTH_USER_ID : null;
+
+        foreach ($events as &$event) {
+            $event = cast_event_fields($event);
+            $event['assigned_to_me'] = $current_user_id
+                ? event_is_assigned_to_user($event, $current_user_id)
+                : false;
+            $event['can_modify'] = event_can_modify($event);
+        }
+        unset($event);
+
+        if ($mine && $current_user_id) {
+            $events = array_filter($events, function ($event) use ($current_user_id) {
+                return ((int)($event['userid'] ?? 0) === (int)$current_user_id)
+                    || event_is_assigned_to_user($event, $current_user_id);
+            });
+        }
+
+        if ($search !== '') {
+            $search_lower = mb_strtolower($search);
+            $events = array_filter($events, function ($event) use ($search_lower) {
+                $haystack = implode(' ', array_filter([
+                    $event['title'] ?? '',
+                    $event['description'] ?? '',
+                    $event['note'] ?? '',
+                    $event['customername'] ?? '',
+                    $event['customerphone'] ?? '',
+                ]));
+                return mb_stripos($haystack, $search_lower) !== false;
+            });
+        }
+
+        http_response_code(200);
+        echo json_encode(array_values($events));
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error fetching events: ' . $e->getMessage()]);
+    }
+}
+
+function handle_get_event_details($id) {
+    global $LMS;
+    api_check_permission('timetable_management');
+
+    try {
+        $event = $LMS->GetEvent((int)$id);
+        if (empty($event)) {
+            http_response_code(404);
+            echo json_encode(['error' => 'Event not found']);
+            return;
+        }
+
+        $event = cast_event_fields($event);
+        $current_user_id = defined('AUTH_USER_ID') ? AUTH_USER_ID : null;
+        $assigned = false;
+        if ($current_user_id && !empty($event['userlist'])) {
+            foreach ($event['userlist'] as $user_id => $user) {
+                if ((int)$user_id === (int)$current_user_id) {
+                    $assigned = true;
+                    break;
+                }
+            }
+        }
+
+        $event['assigned_to_me'] = $assigned;
+        $event['can_modify'] = event_can_modify($event);
+
+        http_response_code(200);
+        echo json_encode($event);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error fetching event: ' . $e->getMessage()]);
+    }
+}
+
+function build_event_payload(array $input, array $existing = []) {
+    $title = trim($input['title'] ?? ($existing['title'] ?? ''));
+    if ($title === '') {
+        send_error(400, 'Event title is required');
+    }
+
+    $date_string = $input['date'] ?? ($existing['date'] ?? null);
+    if (is_numeric($date_string)) {
+        $date = (int)$date_string;
+    } else {
+        $date = parse_date_string($date_string);
+    }
+    if (!$date) {
+        send_error(400, 'Event date is required');
+    }
+
+    $wholeday = !empty($input['wholeday']) || !empty($input['whole_day']);
+
+    $raw_begin = $input['start_time'] ?? $input['begintime'] ?? null;
+    if ($raw_begin === null && isset($existing['begintime'])) {
+        $begintime = (int)$existing['begintime'];
+    } elseif ($raw_begin !== null && is_numeric($raw_begin)) {
+        $begintime = (int)$raw_begin;
+    } else {
+        $begintime = parse_time_string($raw_begin);
+    }
+
+    $raw_end = $input['end_time'] ?? $input['endtime'] ?? null;
+    if ($raw_end === null && isset($existing['endtime'])) {
+        $endtime = (int)$existing['endtime'];
+    } elseif ($raw_end !== null && is_numeric($raw_end)) {
+        $endtime = (int)$raw_end;
+    } else {
+        $endtime = parse_time_string($raw_end);
+    }
+
+    if ($wholeday) {
+        $begintime = 0;
+        $endtime = 86400;
+    } else {
+        if ($begintime === null) {
+            send_error(400, 'Start time is required');
+        }
+        if ($endtime === null) {
+            $endtime = $begintime;
+        }
+    }
+
+    $enddate_string = $input['end_date'] ?? $input['enddate'] ?? null;
+    if ($enddate_string === null && isset($existing['enddate'])) {
+        $enddate = (int)$existing['enddate'];
+    } else {
+        $enddate = $enddate_string ? parse_date_string($enddate_string) : $date;
+    }
+    if (!$enddate) {
+        $enddate = $date;
+    }
+    if ($enddate < $date) {
+        send_error(400, 'End date must not precede start date');
+    }
+
+    $private = array_key_exists('private', $input)
+        ? (!empty($input['private']) ? 1 : 0)
+        : (int)($existing['private'] ?? 0);
+
+    $payload = [
+        'title' => $title,
+        'description' => $input['description'] ?? ($existing['description'] ?? ''),
+        'note' => $input['note'] ?? ($existing['note'] ?? ''),
+        'date' => $date,
+        'begintime' => $begintime,
+        'enddate' => $enddate,
+        'endtime' => $endtime,
+        'private' => $private,
+        'type' => (int)($input['type'] ?? ($existing['type'] ?? EVENT_OTHER)),
+        'custid' => (int)($input['customerid'] ?? $input['custid'] ?? ($existing['customerid'] ?? 0)),
+        'address_id' => (int)($input['address_id'] ?? ($existing['address_id'] ?? 0)),
+        'nodeid' => (int)($input['nodeid'] ?? ($existing['nodeid'] ?? 0)),
+        'netnodeid' => (int)($input['netnodeid'] ?? ($existing['netnodeid'] ?? 0)),
+        'netdevid' => (int)($input['netdevid'] ?? ($existing['netdevid'] ?? 0)),
+        'ticketid' => (int)($input['ticketid'] ?? ($existing['ticketid'] ?? 0)),
+        'divisionid' => (int)($input['divisionid'] ?? ($existing['divisionid'] ?? 0)),
+    ];
+
+    if (!empty($input['close'])) {
+        $payload['close'] = 1;
+    }
+
+    $userlist = $input['userlist'] ?? null;
+    if (is_array($userlist)) {
+        $payload['userlist'] = Utils::filterIntegers($userlist);
+    } elseif (!empty($input['assign_to_me']) && defined('AUTH_USER_ID')) {
+        $payload['userlist'] = [AUTH_USER_ID];
+    } elseif (!empty($existing['userlist']) && is_array($existing['userlist'])) {
+        $payload['userlist'] = array_keys($existing['userlist']);
+    }
+
+    return $payload;
+}
+
+function handle_create_event() {
+    global $LMS;
+    api_check_permission('timetable_management');
+
+    $input = json_decode(file_get_contents('php://input'), true);
+    if (!is_array($input)) {
+        send_error(400, 'Invalid JSON payload');
+    }
+
+    $payload = build_event_payload($input);
+
+    $user_required = ConfigHelper::checkConfig(
+        'timetable.event_user_required',
+        ConfigHelper::checkConfig('phpui.event_user_required')
+    );
+    if ($user_required && empty($payload['userlist'])) {
+        send_error(400, 'At least one assigned user is required');
+    }
+
+    try {
+        $id = $LMS->EventAdd($payload);
+
+        // [FIX] LMS Core's EventAdd does NOT save the 'note' field.
+        // We must manually update it after creation if it's present.
+        if (!empty($payload['note'])) {
+            $LMS->DB->Execute('UPDATE events SET note = ? WHERE id = ?', array($payload['note'], $id));
+        }
+
+        http_response_code(201);
+        echo json_encode(['id' => $id]);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error creating event: ' . $e->getMessage()]);
+    }
+}
+
+function handle_update_event($id) {
+    global $LMS;
+    api_check_permission('timetable_management');
+
+    $existing = $LMS->GetEvent((int)$id);
+    if (empty($existing)) {
+        http_response_code(404);
+        echo json_encode(['error' => 'Event not found']);
+        return;
+    }
+
+    if (!event_can_modify($existing)) {
+        send_error(403, 'Event cannot be modified');
+    }
+
+    $input = json_decode(file_get_contents('php://input'), true);
+    if (!is_array($input)) {
+        send_error(400, 'Invalid JSON payload');
+    }
+
+    $payload = build_event_payload($input, $existing);
+    $payload['id'] = (int)$id;
+    $payload['helpdesk'] = $payload['ticketid'] ?? null;
+
+    $user_required = ConfigHelper::checkConfig(
+        'timetable.event_user_required',
+        ConfigHelper::checkConfig('phpui.event_user_required')
+    );
+    if ($user_required && empty($payload['userlist'])) {
+        send_error(400, 'At least one assigned user is required');
+    }
+
+    try {
+        $LMS->EventUpdate($payload);
+        http_response_code(200);
+        echo json_encode(['message' => 'Event updated']);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error updating event: ' . $e->getMessage()]);
+    }
+}
+
+function handle_delete_event($id) {
+    global $LMS;
+    api_check_permission('timetable_management');
+
+    $existing = $LMS->GetEvent((int)$id);
+    if (empty($existing)) {
+        http_response_code(404);
+        echo json_encode(['error' => 'Event not found']);
+        return;
+    }
+
+    if (!event_can_modify($existing)) {
+        send_error(403, 'Event cannot be deleted');
+    }
+
+    try {
+        $LMS->EventDelete((int)$id);
+        http_response_code(200);
+        echo json_encode(['message' => 'Event deleted']);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error deleting event: ' . $e->getMessage()]);
+    }
+}
+
+function handle_close_event($id) {
+    global $DB, $LMS;
+    api_check_permission('timetable_management');
+
+    $event = $LMS->GetEvent((int)$id);
+    if (empty($event)) {
+        http_response_code(404);
+        echo json_encode(['error' => 'Event not found']);
+        return;
+    }
+
+    if (!event_can_modify($event)) {
+        send_error(403, 'Event cannot be closed');
+    }
+
+    $DB->Execute(
+        'UPDATE events SET closed = 1, closeduserid = ?, closeddate = ?NOW? WHERE id = ?',
+        array(Auth::GetCurrentUser(), (int)$id)
+    );
+
+    http_response_code(200);
+    echo json_encode(['message' => 'Event closed']);
+}
+
+function handle_open_event($id) {
+    global $DB, $LMS;
+    api_check_permission('timetable_management');
+
+    $event = $LMS->GetEvent((int)$id);
+    if (empty($event)) {
+        http_response_code(404);
+        echo json_encode(['error' => 'Event not found']);
+        return;
+    }
+
+    if (!event_can_modify($event)) {
+        send_error(403, 'Event cannot be opened');
+    }
+
+    $DB->Execute(
+        'UPDATE events SET closed = 0, closeduserid = NULL, closeddate = 0 WHERE id = ?',
+        array((int)$id)
+    );
+
+    http_response_code(200);
+    echo json_encode(['message' => 'Event opened']);
+}
+
+function handle_assign_event($id) {
+    global $LMS;
+    api_check_permission('timetable_management');
+
+    $event = $LMS->GetEvent((int)$id);
+    if (empty($event)) {
+        http_response_code(404);
+        echo json_encode(['error' => 'Event not found']);
+        return;
+    }
+
+    if (!event_can_modify($event)) {
+        send_error(403, 'Event cannot be assigned');
+    }
+
+    $input = json_decode(file_get_contents('php://input'), true);
+    if (!is_array($input)) {
+        $input = [];
+    }
+    $userid = (int)($input['userid'] ?? (defined('AUTH_USER_ID') ? AUTH_USER_ID : 0));
+    if ($userid <= 0) {
+        send_error(400, 'User ID is required');
+    }
+
+    try {
+        $LMS->AssignUserToEvent((int)$id, $userid);
+        http_response_code(200);
+        echo json_encode(['message' => 'User assigned']);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error assigning user: ' . $e->getMessage()]);
+    }
+}
+
+function handle_unassign_event($id) {
+    global $LMS;
+    api_check_permission('timetable_management');
+
+    $event = $LMS->GetEvent((int)$id);
+    if (empty($event)) {
+        http_response_code(404);
+        echo json_encode(['error' => 'Event not found']);
+        return;
+    }
+
+    if (!event_can_modify($event)) {
+        send_error(403, 'Event cannot be unassigned');
+    }
+
+    $input = json_decode(file_get_contents('php://input'), true);
+    if (!is_array($input)) {
+        $input = [];
+    }
+    $userid = (int)($input['userid'] ?? (defined('AUTH_USER_ID') ? AUTH_USER_ID : 0));
+    if ($userid <= 0) {
+        send_error(400, 'User ID is required');
+    }
+
+    try {
+        $LMS->UnassignUserFromEvent((int)$id, $userid);
+        http_response_code(200);
+        echo json_encode(['message' => 'User unassigned']);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error unassigning user: ' . $e->getMessage()]);
+    }
+}
+
+function handle_add_event_note($id) {
+    global $DB, $LMS;
+    api_check_permission('timetable_management');
+
+    $event = $LMS->GetEvent((int)$id);
+    if (empty($event)) {
+        http_response_code(404);
+        echo json_encode(['error' => 'Event not found']);
+        return;
+    }
+
+    if (!event_can_modify($event)) {
+        send_error(403, 'Event cannot be updated');
+    }
+
+    $input = json_decode(file_get_contents('php://input'), true);
+    if (!is_array($input)) {
+        $input = [];
+    }
+    $note = $input['note'] ?? '';
+
+    $DB->Execute('UPDATE events SET note = ? WHERE id = ?', array($note, (int)$id));
+
+    http_response_code(200);
+    echo json_encode(['message' => 'Note saved']);
+}
+
+function handle_get_event_types() {
+    global $EVENTTYPES;
+    api_check_permission('timetable_management');
+
+    $types = [];
+    foreach ($EVENTTYPES as $id => $type) {
+        $types[] = [
+            'id' => (int)$id,
+            'label' => $type['label'],
+            'alias' => $type['alias'] ?? null,
+        ];
+    }
+
+    http_response_code(200);
+    echo json_encode($types);
+}
+
+function handle_get_users() {
+    global $LMS;
+    api_check_permission('timetable_management');
+
+    $params = [];
+    if (!empty($_GET['withDeleted'])) {
+        $params['withDeleted'] = 1;
+    }
+
+    try {
+        $users = $LMS->GetUserNames($params);
+        http_response_code(200);
+        echo json_encode($users ?: []);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error fetching users: ' . $e->getMessage()]);
+    }
+}
+
+function handle_get_usergroups() {
+    global $LMS;
+    api_check_permission('timetable_management');
+
+    try {
+        $groups = $LMS->UsergroupGetList();
+        if (empty($groups)) {
+            http_response_code(200);
+            echo json_encode([]);
+            return;
+        }
+
+        $clean = [];
+        foreach ($groups as $group) {
+            if (!is_array($group) || !isset($group['id'])) {
+                continue;
+            }
+            $users = [];
+            if (!empty($group['users'])) {
+                $users = Utils::filterIntegers(explode(',', $group['users']));
+            }
+            $clean[] = [
+                'id' => (int)$group['id'],
+                'name' => $group['name'],
+                'description' => $group['description'] ?? '',
+                'users' => $users,
+                'userscount' => (int)($group['userscount'] ?? 0),
+            ];
+        }
+
+        http_response_code(200);
+        echo json_encode($clean);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error fetching user groups: ' . $e->getMessage()]);
+    }
+}
+
+function handle_get_divisions() {
+    global $LMS;
+    api_check_permission('timetable_management');
+
+    try {
+        $divisions = $LMS->GetDivisions();
+        $result = [];
+        foreach ($divisions as $division) {
+            $result[] = [
+                'id' => (int)$division['id'],
+                'name' => $division['name'] ?? '',
+                'label' => $division['label'] ?? '',
+                'shortname' => $division['shortname'] ?? '',
+                'status' => (int)($division['status'] ?? 0),
+            ];
+        }
+        http_response_code(200);
+        echo json_encode($result);
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error fetching divisions: ' . $e->getMessage()]);
     }
 }
 

@@ -1,51 +1,47 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../../services/api';
-import { Link } from 'react-router-dom';
-import { Card, CardBody, Badge } from '../ui';
-import { FaTicketAlt, FaClock, FaUser } from 'react-icons/fa';
-
-interface Ticket {
-  id: number;
-  subject: string;
-  requestor: string;
-  customername: string;
-  state: number;
-  createtime: number;
-  deadline: number;
-  ownername: string;
-}
+import { Link, useNavigate } from 'react-router-dom';
+import { Card, CardBody, Badge, Button } from '../ui';
+import { FaTicketAlt, FaClock, FaUser, FaPlus, FaFilter, FaFire } from 'react-icons/fa';
+import type { Ticket } from '../../types/tickets';
+import { TicketState, TICKET_STATE_LABELS, TICKET_STATE_COLORS } from '../../types/tickets';
 
 const TicketList: React.FC = () => {
+  const navigate = useNavigate();
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState<number>(-1);
+  const [ownerFilter, setOwnerFilter] = useState<string>('all');
+  const [showFilters, setShowFilters] = useState(false);
 
   useEffect(() => {
     loadTickets();
-  }, [status]);
+  }, [status, ownerFilter]);
 
   const loadTickets = async () => {
     setLoading(true);
     try {
-      const data = await api.getTickets({ status });
-      setTickets(data);
+      const params: Record<string, string | number> = { status };
+      if (ownerFilter === 'me') {
+        params.owner = 'me';
+      } else if (ownerFilter === 'unassigned') {
+        params.owner = 'unassigned';
+      }
+      params.limit = 50;
+      const data = await api.getTickets(params);
+      setTickets(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error(err);
+      setTickets([]);
     } finally {
       setLoading(false);
     }
   };
 
-  const getStatusLabel = (state: number) => {
-    switch (state) {
-      case 0: return { label: 'Nowe', variant: 'error' as const };
-      case 1: return { label: 'Otwarte', variant: 'warning' as const };
-      case 2: return { label: 'Rozwiązane', variant: 'success' as const };
-      case 3: return { label: 'Odrzucone', variant: 'neutral' as const };
-      case 4: return { label: 'Zamknięte', variant: 'neutral' as const };
-      case 5: return { label: 'Weryfikacja', variant: 'info' as const };
-      default: return { label: 'Inne', variant: 'neutral' as const };
-    }
+  const getStatusInfo = (state: number) => {
+    const label = TICKET_STATE_LABELS[state as TicketState] || 'Inne';
+    const color = TICKET_STATE_COLORS[state as TicketState] || 'neutral';
+    return { label, variant: color as 'error' | 'warning' | 'success' | 'info' | 'neutral' };
   };
 
   const formatTime = (timestamp: number) => {
@@ -53,67 +49,140 @@ const TicketList: React.FC = () => {
     return new Date(timestamp * 1000).toLocaleString('pl-PL', {
       day: '2-digit',
       month: '2-digit',
-      year: 'numeric',
       hour: '2-digit',
       minute: '2-digit'
     });
   };
 
-  const formatDeadline = (deadline: number) => {
+  const formatDeadline = (deadline: number | null | undefined) => {
     if (!deadline) return null;
     const now = Math.floor(Date.now() / 1000);
     const diff = deadline - now;
-    
+
     if (diff < 0) {
       return { text: 'Przeterminowane', urgent: true };
     }
-    
+
     const hours = Math.floor(diff / 3600);
     if (hours < 24) {
-      return { text: `Za ${hours}h`, urgent: true };
+      return { text: `${hours}h`, urgent: true };
     }
-    return { text: `Za ${Math.floor(hours / 24)}d`, urgent: false };
+    return { text: `${Math.floor(hours / 24)}d`, urgent: false };
+  };
+
+  const getPriorityIcon = (priority: number) => {
+    if (priority >= 2) return <span style={{ color: 'var(--color-error)' }}><FaFire /></span>;
+    if (priority === 1) return <span style={{ color: 'var(--color-warning)' }}><FaFire /></span>;
+    return null;
   };
 
   return (
-    <div className="container">
-      <div style={{ 
-        display: 'flex', 
-        justifyContent: 'space-between', 
+    <div className="container" style={{ paddingBottom: '80px' }}>
+      {/* Header */}
+      <div style={{
+        display: 'flex',
+        justifyContent: 'space-between',
         alignItems: 'center',
-        marginBottom: 'var(--spacing-4)',
-        flexWrap: 'wrap',
-        gap: 'var(--spacing-3)'
+        marginBottom: 'var(--spacing-3)',
+        gap: 'var(--spacing-2)'
       }}>
-        <h1 className="page-title" style={{ margin: 0 }}>Zgłoszenia</h1>
-        <select 
-          className="form-select"
-          style={{
-            minWidth: '150px',
-            padding: 'var(--spacing-2) var(--spacing-3)',
-            fontSize: 'var(--font-size-base)',
-            border: 'var(--border-width-thin) solid var(--color-border)',
-            borderRadius: 'var(--border-radius)',
-            backgroundColor: 'var(--color-surface)',
-            color: 'var(--color-text-primary)'
-          }}
-          value={status} 
-          onChange={(e) => setStatus(Number(e.target.value))}
+        <h1 className="page-title" style={{ margin: 0, fontSize: 'var(--font-size-xl)' }}>
+          Zgłoszenia
+        </h1>
+        <Button
+          variant="ghost"
+          icon
+          onClick={() => setShowFilters(!showFilters)}
+          style={{ position: 'relative' }}
         >
-          <option value="-1">Aktywne</option>
-          <option value="0">Nowe</option>
-          <option value="1">Otwarte</option>
-          <option value="2">Rozwiązane</option>
-          <option value="4">Zamknięte</option>
-          <option value="-2">Wszystkie</option>
-        </select>
+          <FaFilter />
+          {(status !== -1 || ownerFilter !== 'all') && (
+            <span style={{
+              position: 'absolute',
+              top: '-2px',
+              right: '-2px',
+              width: '8px',
+              height: '8px',
+              borderRadius: '50%',
+              backgroundColor: 'var(--color-primary)'
+            }} />
+          )}
+        </Button>
+      </div>
+
+      {/* Filtry */}
+      {showFilters && (
+        <Card style={{ marginBottom: 'var(--spacing-3)' }}>
+          <CardBody style={{ padding: 'var(--spacing-3)' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-3)' }}>
+              <div>
+                <label style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)', marginBottom: 'var(--spacing-1)', display: 'block' }}>
+                  Status
+                </label>
+                <select
+                  className="form-select"
+                  value={status}
+                  onChange={(e) => setStatus(Number(e.target.value))}
+                  style={{ width: '100%', padding: 'var(--spacing-2)', borderRadius: 'var(--border-radius)' }}
+                >
+                  <option value="-1">Aktywne (nowe + otwarte)</option>
+                  <option value="0">Nowe</option>
+                  <option value="1">Otwarte</option>
+                  <option value="2">Rozwiązane</option>
+                  <option value="4">Zaplanowane</option>
+                  <option value="-2">Wszystkie</option>
+                </select>
+              </div>
+              <div>
+                <label style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)', marginBottom: 'var(--spacing-1)', display: 'block' }}>
+                  Przypisanie
+                </label>
+                <select
+                  className="form-select"
+                  value={ownerFilter}
+                  onChange={(e) => setOwnerFilter(e.target.value)}
+                  style={{ width: '100%', padding: 'var(--spacing-2)', borderRadius: 'var(--border-radius)' }}
+                >
+                  <option value="all">Wszystkie</option>
+                  <option value="me">Moje zgłoszenia</option>
+                  <option value="unassigned">Nieprzypisane</option>
+                </select>
+              </div>
+            </div>
+          </CardBody>
+        </Card>
+      )}
+
+      {/* Quick filter chips */}
+      <div style={{ display: 'flex', gap: 'var(--spacing-2)', marginBottom: 'var(--spacing-3)', flexWrap: 'wrap' }}>
+        <Badge
+          variant={ownerFilter === 'me' ? 'primary' : 'neutral'}
+          style={{ cursor: 'pointer', padding: 'var(--spacing-2) var(--spacing-3)' }}
+          onClick={() => setOwnerFilter(ownerFilter === 'me' ? 'all' : 'me')}
+        >
+          Moje
+        </Badge>
+        <Badge
+          variant={status === 0 ? 'error' : 'neutral'}
+          style={{ cursor: 'pointer', padding: 'var(--spacing-2) var(--spacing-3)' }}
+          onClick={() => setStatus(status === 0 ? -1 : 0)}
+        >
+          Nowe
+        </Badge>
+        <Badge
+          variant={ownerFilter === 'unassigned' ? 'warning' : 'neutral'}
+          style={{ cursor: 'pointer', padding: 'var(--spacing-2) var(--spacing-3)' }}
+          onClick={() => setOwnerFilter(ownerFilter === 'unassigned' ? 'all' : 'unassigned')}
+        >
+          Nieprzypisane
+        </Badge>
       </div>
 
       {loading ? (
         <div style={{ textAlign: 'center', padding: 'var(--spacing-12)' }}>
           <div className="spinner spinner-lg"></div>
           <p style={{ marginTop: 'var(--spacing-4)', color: 'var(--color-text-secondary)' }}>
-            Ładowanie zgłoszeń...
+            Ładowanie...
           </p>
         </div>
       ) : (
@@ -129,100 +198,93 @@ const TicketList: React.FC = () => {
               </p>
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-3)' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-2)' }}>
               {tickets.map((ticket) => {
-                const statusInfo = getStatusLabel(ticket.state);
+                const statusInfo = getStatusInfo(ticket.state);
                 const deadlineInfo = formatDeadline(ticket.deadline);
-                
+                const ticketId = ticket.id || ticket.ticketid;
+
                 return (
                   <Link
-                    key={ticket.id}
-                    to={`/tickets/${ticket.id}`}
+                    key={ticketId}
+                    to={`/tickets/${ticketId}`}
                     style={{ textDecoration: 'none', color: 'inherit' }}
                   >
                     <Card clickable>
-                      <CardBody>
+                      <CardBody style={{ padding: 'var(--spacing-3)' }}>
                         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 'var(--spacing-3)' }}>
                           <div
                             style={{
-                              width: '48px',
-                              height: '48px',
-                              borderRadius: 'var(--border-radius-full)',
-                              backgroundColor: statusInfo.variant === 'error' ? 'var(--color-error)' :
-                                              statusInfo.variant === 'warning' ? 'var(--color-warning)' :
-                                              statusInfo.variant === 'success' ? 'var(--color-success)' :
-                                              'var(--color-primary)',
-                              color: 'var(--color-text-inverse)',
+                              width: '40px',
+                              height: '40px',
+                              borderRadius: 'var(--border-radius)',
+                              backgroundColor: `var(--color-${statusInfo.variant === 'neutral' ? 'surface-secondary' : statusInfo.variant})`,
+                              color: statusInfo.variant === 'neutral' ? 'var(--color-text-secondary)' : 'white',
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',
-                              fontSize: 'var(--font-size-xl)',
+                              fontSize: 'var(--font-size-lg)',
                               flexShrink: 0,
                             }}
                           >
                             <FaTicketAlt />
                           </div>
                           <div style={{ flex: 1, minWidth: 0 }}>
-                            <div style={{ 
-                              display: 'flex', 
-                              alignItems: 'center', 
+                            <div style={{
+                              display: 'flex',
+                              alignItems: 'center',
                               gap: 'var(--spacing-2)',
-                              marginBottom: 'var(--spacing-2)',
-                              flexWrap: 'wrap'
+                              marginBottom: 'var(--spacing-1)'
                             }}>
-                              <h3 style={{
-                                margin: 0,
-                                fontSize: 'var(--font-size-lg)',
-                                fontWeight: 'var(--font-weight-semibold)',
-                                color: 'var(--color-text-primary)',
-                                flex: 1,
-                                minWidth: 0
+                              <span style={{
+                                fontSize: 'var(--font-size-xs)',
+                                color: 'var(--color-text-secondary)'
                               }}>
-                                {ticket.subject}
-                              </h3>
-                              <Badge variant={statusInfo.variant}>
+                                #{ticketId}
+                              </span>
+                              <Badge variant={statusInfo.variant} style={{ fontSize: '10px' }}>
                                 {statusInfo.label}
                               </Badge>
+                              {getPriorityIcon(ticket.priority)}
                             </div>
-                            <div style={{ 
+                            <h3 style={{
+                              margin: 0,
+                              fontSize: 'var(--font-size-base)',
+                              fontWeight: 'var(--font-weight-medium)',
+                              color: 'var(--color-text-primary)',
+                              marginBottom: 'var(--spacing-1)',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap'
+                            }}>
+                              {ticket.subject}
+                            </h3>
+                            <div style={{
                               fontSize: 'var(--font-size-sm)',
                               color: 'var(--color-text-secondary)',
-                              marginBottom: 'var(--spacing-1)',
                               display: 'flex',
                               alignItems: 'center',
-                              gap: 'var(--spacing-2)'
-                            }}>
-                              <FaUser />
-                              <span>{ticket.customername || ticket.requestor}</span>
-                            </div>
-                            <div style={{ 
-                              fontSize: 'var(--font-size-xs)',
-                              color: 'var(--color-text-secondary)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 'var(--spacing-3)',
+                              gap: 'var(--spacing-2)',
                               flexWrap: 'wrap'
                             }}>
-                              <span style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-1)' }}>
-                                <FaClock />
+                              <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                <span style={{ fontSize: '10px' }}><FaUser /></span>
+                                {ticket.customername || ticket.requestor || '-'}
+                              </span>
+                              <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                <span style={{ fontSize: '10px' }}><FaClock /></span>
                                 {formatTime(ticket.createtime)}
                               </span>
-                              {ticket.ownername && (
-                                <span>Przypisane: {ticket.ownername}</span>
-                              )}
-                              {deadlineInfo && (
-                                <Badge 
-                                  variant={deadlineInfo.urgent ? 'error' : 'warning'}
-                                  style={{ fontSize: 'var(--font-size-xs)' }}
-                                >
-                                  {deadlineInfo.text}
-                                </Badge>
-                              )}
                             </div>
                           </div>
-                          <Badge variant="neutral" style={{ alignSelf: 'flex-start' }}>
-                            #{ticket.id}
-                          </Badge>
+                          {deadlineInfo && (
+                            <Badge
+                              variant={deadlineInfo.urgent ? 'error' : 'warning'}
+                              style={{ fontSize: '10px', alignSelf: 'center' }}
+                            >
+                              {deadlineInfo.text}
+                            </Badge>
+                          )}
                         </div>
                       </CardBody>
                     </Card>
@@ -233,6 +295,31 @@ const TicketList: React.FC = () => {
           )}
         </>
       )}
+
+      {/* FAB - Nowe zgłoszenie */}
+      <button
+        onClick={() => navigate('/tickets/create')}
+        style={{
+          position: 'fixed',
+          bottom: 'calc(var(--spacing-4) + 60px)',
+          right: 'var(--spacing-4)',
+          width: '56px',
+          height: '56px',
+          borderRadius: '50%',
+          backgroundColor: 'var(--color-primary)',
+          color: 'white',
+          border: 'none',
+          boxShadow: '0 4px 12px rgba(0,0,0,0.3)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontSize: 'var(--font-size-xl)',
+          cursor: 'pointer',
+          zIndex: 100
+        }}
+      >
+        <FaPlus />
+      </button>
     </div>
   );
 };

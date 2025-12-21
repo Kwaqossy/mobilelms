@@ -258,6 +258,58 @@ export const api = {
     if (!res.ok) throw new Error('Failed to update ticket status');
     return res.json();
   },
+  createTicket: async (data: Payload) => {
+    const res = await fetchWithAuth(`${API_URL}/tickets`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(data),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to create ticket');
+    }
+    return res.json();
+  },
+  updateTicket: async (id: number | string, data: Payload) => {
+    const res = await fetchWithAuth(`${API_URL}/tickets/${id}`, {
+      method: 'PATCH',
+      headers: getHeaders(),
+      body: JSON.stringify(data),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to update ticket');
+    }
+    return res.json();
+  },
+  addTicketMessage: async (id: number | string, body: string, type: 'note' | 'reply' = 'note') => {
+    const res = await fetchWithAuth(`${API_URL}/tickets/${id}/messages`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ body, type }),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to add message');
+    }
+    return res.json();
+  },
+  assignTicket: async (id: number | string) => {
+    const res = await fetchWithAuth(`${API_URL}/tickets/${id}/assign`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({}),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to assign ticket');
+    }
+    return res.json();
+  },
 
   // Queues
   getQueues: async () => {
