@@ -17,7 +17,7 @@ const AddDropdown: React.FC = () => {
     const options: AddOption[] = [
         {
             id: 'add-client',
-            label: 'Dodaj Klienta',
+            label: 'Klienta',
             icon: <FaUser size={16} />,
             action: () => {
                 navigate('/clients/add');
@@ -26,7 +26,7 @@ const AddDropdown: React.FC = () => {
         },
         {
             id: 'add-node',
-            label: 'Dodaj Komputer',
+            label: 'Komputer',
             icon: <FaServer size={16} />,
             action: () => {
                 // TODO: Wymaga wyboru klienta najpierw
@@ -36,7 +36,7 @@ const AddDropdown: React.FC = () => {
         },
         {
             id: 'add-device',
-            label: 'Dodaj Urządzenie',
+            label: 'Urządzenie',
             icon: <FaNetworkWired size={16} />,
             action: () => {
                 // TODO: Future feature
@@ -46,7 +46,7 @@ const AddDropdown: React.FC = () => {
         },
         {
             id: 'add-ticket',
-            label: 'Dodaj Zgłoszenie',
+            label: 'Zgłoszenie',
             icon: <FaTicketAlt size={16} />,
             action: () => {
                 navigate('/tickets/create');
@@ -113,10 +113,10 @@ const AddDropdown: React.FC = () => {
                         top: 'calc(100% + var(--spacing-2))',
                         left: 0,
                         right: 0,
-                        background: 'var(--color-background-primary)',
+                        background: 'var(--color-surface)',
                         border: '1px solid var(--color-border)',
                         borderRadius: 'var(--radius-lg)',
-                        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
+                        boxShadow: 'var(--shadow-lg)',
                         zIndex: 1000,
                         overflow: 'hidden'
                     }}
@@ -152,8 +152,9 @@ const AddDropdown: React.FC = () => {
                         </button>
                     ))}
                 </div>
-            )}
-        </div>
+            )
+            }
+        </div >
     );
 };
 
