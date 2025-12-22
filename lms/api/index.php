@@ -2523,14 +2523,21 @@ function handle_global_search() {
 
         // Search customers
         if (in_array('customer', $types) && api_has_permission('customer_view')) {
-            $sql = "SELECT
+            $sql = "SELECT DISTINCT
                 c.id,
                 c.name,
                 c.lastname,
                 " . $DB->Concat('c.lastname', "' '", 'c.name') . " AS fullname,
                 c.status,
-                c.ten AS taxid
+                c.ten AS taxid,
+                a.city,
+                a.street,
+                a.house,
+                a.flat
             FROM customers c
+            LEFT JOIN customer_addresses ca ON ca.customer_id = c.id
+            LEFT JOIN addresses a ON a.id = ca.address_id
+            LEFT JOIN customercontacts cc ON cc.customerid = c.id
             WHERE c.deleted = 0 AND (";
 
             $params = [];
@@ -2545,7 +2552,18 @@ function handle_global_search() {
                 $conditions[] = $DB->Concat('c.lastname', "' '", 'c.name') . " LIKE ?";
                 $conditions[] = "c.ten LIKE ?";
                 $conditions[] = "c.ssn LIKE ?";
-                $params = array_fill(0, 5, $searchPattern);
+                
+                // Address search
+                $conditions[] = "a.street LIKE ?";
+                $conditions[] = "a.city LIKE ?";
+                $conditions[] = "a.zip LIKE ?";
+                
+                // Contact search
+                $conditions[] = "cc.contact LIKE ?";
+                $conditions[] = "cc.name LIKE ?";
+
+                // Params for basic fields (5) + Address (3) + Contact (2) = 10 params
+                $params = array_fill(0, 10, $searchPattern);
             }
 
             $sql .= implode(' OR ', $conditions) . ") ORDER BY c.lastname, c.name LIMIT ?";
@@ -2555,10 +2573,20 @@ function handle_global_search() {
 
             if ($customers) {
                 foreach ($customers as $c) {
+                    $addrParts = [];
+                    if (!empty($c['street'])) {
+                        $addrParts[] = $c['street'] . ' ' . $c['house'] . ($c['flat'] ? '/' . $c['flat'] : '');
+                    }
+                    if (!empty($c['city'])) {
+                        $addrParts[] = $c['city'];
+                    }
+
                     $results['customers'][] = [
                         'type' => 'customer',
                         'id' => (int)$c['id'],
                         'name' => trim($c['lastname'] . ' ' . $c['name']),
+                        'lastname' => $c['lastname'], // Needed for frontend
+                        'address' => implode(', ', $addrParts), // Needed for frontend
                         'description' => $c['taxid'] ? 'NIP: ' . $c['taxid'] : '',
                         'icon' => 'customer-' . ($c['status'] == 3 ? 'connected' : 'disconnected'),
                         'action' => '/clients/' . $c['id']

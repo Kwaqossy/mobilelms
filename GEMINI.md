@@ -92,5 +92,6 @@ W katalogu `.mcp/` znajduje się konfiguracja dedykowanych serwerów MCP, które
 ## 7. Najważniejsze Wnioski z Ostatnich Interakcji
 *   **Routing:** API wymaga poprawnej konfiguracji `.htaccess` i `$base_path` w `index.php`.
 *   **Zapisywanie:** Przy dodawaniu węzłów (`nodes`) należy uważać na ograniczenia klucza obcego `network_id` i pole `address`.
-*   **Global Search:** Implementacja wyszukiwania obsługuje ACL i filtruje wyniki (klienci, węzły) na podstawie uprawnień użytkownika.
+*   **Global Search:** Zmodernizowany mechanizm wyszukiwania. Obsługuje teraz zapytania o **adres** (ulica, miasto, kod), **kontakt** (email, telefon, nazwa) oraz ACL. Zwraca pełne dane klienta (adres, imię, nazwisko) do poprawnego wyświetlania we frontendzie.
+*   **Node Display:** Poprawiona wizualizacja węzłów w `ClientDetail` – dodano kropkę statusu (online/offline) i wyświetlanie adresu IP.
 *   **Helpdesk Permissions:** Użytkownik musi być **właścicielem kategorii** (`rtcategoryusers`) aby móc tworzyć zgłoszenia. Same uprawnienia ACL i kolejki (`rtrights`) nie wystarczą!
