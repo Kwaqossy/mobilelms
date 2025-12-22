@@ -15,6 +15,7 @@ import ClientAddWizard from './components/clients/ClientAddWizard';
 import NodeList from './components/nodes/NodeList';
 import NodeDetail from './components/nodes/NodeDetail';
 import AddNodeFormNew from './components/nodes/AddNodeFormNew';
+import NodeAddWizard from './components/nodes/NodeAddWizard';
 import MapView from './components/maps/MapView';
 
 import CustomerEdit from './components/CustomerEdit';
@@ -44,6 +45,7 @@ function App() {
         <Route path="/timetable/:id" element={<EventDetail />} />
         <Route path="/timetable/:id/edit" element={<EventForm />} />
         <Route path="/nodes" element={<NodeList />} />
+        <Route path="/nodes/add" element={<NodeAddWizard />} />
         <Route path="/nodes/:id" element={<NodeDetail />} />
         <Route path="/map" element={<MapView />} />
       </Route>

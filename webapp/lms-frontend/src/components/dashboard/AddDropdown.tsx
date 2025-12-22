@@ -29,8 +29,7 @@ const AddDropdown: React.FC = () => {
             label: 'Komputer',
             icon: <FaServer size={16} />,
             action: () => {
-                // TODO: Wymaga wyboru klienta najpierw
-                alert('Wybierz najpierw klienta, aby dodać komputer');
+                navigate('/nodes/add');
                 setIsOpen(false);
             }
         },

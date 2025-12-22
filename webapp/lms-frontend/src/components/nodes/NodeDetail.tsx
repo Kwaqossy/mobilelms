@@ -57,13 +57,17 @@ const NodeDetail: React.FC = () => {
     setLoading(true);
     try {
       const data = await api.getNode(nodeId);
+      // Normalize numeric types from API
+      if (data.latitude) data.latitude = parseFloat(String(data.latitude));
+      if (data.longitude) data.longitude = parseFloat(String(data.longitude));
+
       setNode(data);
       setFormData({
         name: data.name || '',
         ipaddr: data.ipaddr || '',
         macs: data.macs && data.macs.length > 0 ? data.macs : [data.mac || ''],
-        latitude: data.latitude || 0,
-        longitude: data.longitude || 0,
+        latitude: data.latitude ? parseFloat(String(data.latitude)) : 0,
+        longitude: data.longitude ? parseFloat(String(data.longitude)) : 0,
         info: data.info || ''
       });
     } catch (err) {
@@ -104,8 +108,11 @@ const NodeDetail: React.FC = () => {
     try {
       // Filter out empty MACs
       const macsToSave = formData.macs.filter(mac => mac.trim() !== '');
+      // API expects 'ip_address' not 'ipaddr'
+      const { ipaddr, ...rest } = formData;
       await api.updateNode(id, {
-        ...formData,
+        ...rest,
+        ip_address: ipaddr,
         macs: macsToSave
       });
       setEditMode(false);
