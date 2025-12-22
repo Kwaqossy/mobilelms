@@ -79,3 +79,10 @@ h6 {
   animation: spin 1s linear infinite;
   display: inline-block;
 }
+
+/* Utility classes */
+@media (max-width: 640px) {
+  .hidden-mobile {
+    display: none !important;
+  }
+}

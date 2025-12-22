@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { FaUser, FaMapMarkerAlt, FaIdCard, FaPhone, FaArrowLeft, FaMap, FaEdit } from 'react-icons/fa';
-import { Card, CardBody, CardHeader, Button, Badge } from './ui';
+import { Card, CardBody, Button, Badge } from './ui';
 import { api } from '../services/api';
 import ClientNodeList from './ClientNodeList';
+import AssignmentList from './clients/AssignmentList';
+import AssignmentAddModal from './clients/AssignmentAddModal';
 import type { Node } from './NodeItem';
 
 interface Client {
@@ -24,6 +26,12 @@ const ClientDetail: React.FC = () => {
   const [client, setClient] = useState<Client | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [showAssignmentModal, setShowAssignmentModal] = useState(false);
+  const [assignmentsRefreshTrigger, setAssignmentsRefreshTrigger] = useState(0);
+
+  const handleAssignmentAdded = () => {
+    setAssignmentsRefreshTrigger(prev => prev + 1);
+  };
 
   useEffect(() => {
     const fetchClientDetail = async () => {
@@ -74,8 +82,8 @@ const ClientDetail: React.FC = () => {
         <div className="alert alert-error">
           <strong>Błąd:</strong> {error}
         </div>
-        <Button variant="primary" onClick={() => navigate('/clients')}>
-          Wróć do listy klientów
+        <Button variant="primary" onClick={() => navigate('/')}>
+          Wróć do pulpitu
         </Button>
       </div>
     );
@@ -87,8 +95,8 @@ const ClientDetail: React.FC = () => {
         <div className="alert alert-warning">
           Nie znaleziono klienta.
         </div>
-        <Button variant="primary" onClick={() => navigate('/clients')}>
-          Wróć do listy klientów
+        <Button variant="primary" onClick={() => navigate('/')}>
+          Wróć do pulpitu
         </Button>
       </div>
     );
@@ -103,7 +111,7 @@ const ClientDetail: React.FC = () => {
       <div style={{ marginBottom: 'var(--spacing-4)' }}>
         <Button
           variant="ghost"
-          onClick={() => navigate('/clients')}
+          onClick={() => navigate(-1)}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -112,7 +120,7 @@ const ClientDetail: React.FC = () => {
           }}
         >
           <FaArrowLeft />
-          Wróć do listy
+          Wróć
         </Button>
       </div>
 
@@ -121,22 +129,22 @@ const ClientDetail: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-3)', marginBottom: 'var(--spacing-2)' }}>
           <div
             style={{
-              width: '64px',
-              height: '64px',
+              width: '48px',
+              height: '48px',
               borderRadius: 'var(--border-radius-full)',
               backgroundColor: isConnected ? 'var(--color-success)' : 'var(--color-text-secondary)',
               color: 'var(--color-text-inverse)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              fontSize: 'var(--font-size-2xl)',
+              fontSize: 'var(--font-size-xl)',
               flexShrink: 0,
             }}
           >
             <FaUser />
           </div>
-          <div style={{ flex: 1 }}>
-            <h1 className="page-title" style={{ margin: 0 }}>{clientName}</h1>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <h1 className="page-title" style={{ margin: 0, fontSize: 'var(--font-size-xl)', lineHeight: '1.2' }}>{clientName}</h1>
             <div style={{ display: 'flex', gap: 'var(--spacing-2)', marginTop: 'var(--spacing-1)' }}>
               <Badge variant={isConnected ? "success" : "neutral"}>
                 {isConnected ? 'Podłączony' : 'Rozłączony / Inny'}
@@ -148,79 +156,69 @@ const ClientDetail: React.FC = () => {
         <Button
           variant="secondary"
           onClick={() => navigate(`/clients/${id}/edit`)}
-          style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-2)' }}
+          style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-2)', flexShrink: 0 }}
         >
           <FaEdit /> <span className="hidden-mobile">Edytuj</span>
         </Button>
       </div>
 
       {/* Informacje podstawowe */}
+      {/* Informacje podstawowe - Simplified */}
       <Card style={{ marginBottom: 'var(--spacing-4)' }}>
-        <CardHeader>
-          <h3 style={{ margin: 0, fontSize: 'var(--font-size-lg)' }}>Informacje podstawowe</h3>
-        </CardHeader>
-        <CardBody>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-3)' }}>
+        <CardBody style={{ padding: 'var(--spacing-3)' }}>
+          <div style={{ display: 'grid', gap: 'var(--spacing-4)' }}>
+
+            {/* Address */}
             {client.address && (
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 'var(--spacing-3)' }}>
-                <div style={{ color: 'var(--color-text-secondary)', marginTop: '4px', flexShrink: 0 }}>
+                <div style={{ color: 'var(--color-primary)', marginTop: '2px', fontSize: 'var(--font-size-lg)' }}>
                   <FaMapMarkerAlt />
                 </div>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)', marginBottom: 'var(--spacing-1)' }}>
-                    Adres
-                  </div>
-                  <div style={{ fontSize: 'var(--font-size-base)', color: 'var(--color-text-primary)' }}>
+                  <div style={{ fontSize: 'var(--font-size-base)', fontWeight: 'var(--font-weight-medium)', color: 'var(--color-text-primary)' }}>
                     {client.address}
                   </div>
                 </div>
                 <Button
-                  variant="primary"
+                  variant="ghost"
                   size="sm"
                   onClick={() => window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(client.address)}`, '_blank')}
-                  style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-1)' }}
+                  style={{ color: 'var(--color-primary)', padding: 'var(--spacing-1) var(--spacing-2)' }}
                 >
                   <FaMap />
-                  Mapa
                 </Button>
               </div>
             )}
 
-            {(client.taxid || client.name) && (
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 'var(--spacing-3)' }}>
-                <div style={{ color: 'var(--color-text-secondary)', marginTop: '4px', flexShrink: 0 }}>
+            {/* Tax ID */}
+            {client.taxid && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-3)' }}>
+                <div style={{ color: 'var(--color-text-secondary)', fontSize: 'var(--font-size-lg)' }}>
                   <FaIdCard />
                 </div>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)', marginBottom: 'var(--spacing-1)' }}>
-                    Dane
-                  </div>
-                  <div style={{ fontSize: 'var(--font-size-base)', color: 'var(--color-text-primary)' }}>
-                    {client.taxid && <div>NIP: {client.taxid}</div>}
-                  </div>
+                <div style={{ fontSize: 'var(--font-size-base)', color: 'var(--color-text-primary)' }}>
+                  NIP: {client.taxid}
                 </div>
               </div>
             )}
 
+            {/* Contact */}
             {(client.email || client.phone) && (
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 'var(--spacing-3)' }}>
-                <div style={{ color: 'var(--color-text-secondary)', marginTop: '4px', flexShrink: 0 }}>
+                <div style={{ color: 'var(--color-text-secondary)', marginTop: '2px', fontSize: 'var(--font-size-lg)' }}>
                   <FaPhone />
                 </div>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)', marginBottom: 'var(--spacing-1)' }}>
-                    Kontakt
-                  </div>
                   {client.phone && (
-                    <div style={{ marginBottom: '4px' }}>
-                      <a href={`tel:${client.phone}`} style={{ color: 'var(--color-primary)', textDecoration: 'none', fontWeight: 'bold' }}>
+                    <div style={{ marginBottom: client.email ? 'var(--spacing-1)' : 0 }}>
+                      <a href={`tel:${client.phone}`} style={{ color: 'var(--color-primary)', fontWeight: 'var(--font-weight-semibold)', fontSize: 'var(--font-size-lg)' }}>
                         {client.phone}
                       </a>
                     </div>
                   )}
                   {client.email && (
                     <div>
-                      <a href={`mailto:${client.email}`} style={{ color: 'var(--color-text-primary)', textDecoration: 'none', fontSize: 'var(--font-size-sm)' }}>
+                      <a href={`mailto:${client.email}`} style={{ color: 'var(--color-text-secondary)', fontSize: 'var(--font-size-sm)' }}>
                         {client.email}
                       </a>
                     </div>
@@ -239,14 +237,29 @@ const ClientDetail: React.FC = () => {
         onNodeClick={(nodeId) => navigate(`/nodes/${nodeId}`)}
       />
 
+      {/* Zobowiązania */}
+      <AssignmentList
+        customerId={client.id}
+        onAddAssignment={() => setShowAssignmentModal(true)}
+        refreshTrigger={assignmentsRefreshTrigger}
+      />
+
+      {/* Modal dodawania zobowiązania */}
+      <AssignmentAddModal
+        customerId={client.id}
+        isOpen={showAssignmentModal}
+        onClose={() => setShowAssignmentModal(false)}
+        onSuccess={handleAssignmentAdded}
+      />
+
       {/* Akcje */}
       <div style={{ display: 'flex', gap: 'var(--spacing-3)', marginTop: 'var(--spacing-6)', marginBottom: 'var(--spacing-6)' }}>
         <Button
           variant="secondary"
           block
-          onClick={() => navigate('/clients')}
+          onClick={() => navigate(-1)}
         >
-          Wróć do listy
+          Wróć
         </Button>
       </div>
     </div>

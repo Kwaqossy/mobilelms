@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../services/api';
-import { Button, Input, CollapsibleSection, AddressForm, GusSearchInput } from '../ui';
+import { Button, Input, Select, CollapsibleSection, AddressForm, GusSearchInput } from '../ui';
 import type { AddressData } from '../ui';
-import { FaUser, FaBuilding, FaMapMarkerAlt, FaPhone, FaLock, FaInfoCircle, FaCheckCircle, FaArrowRight, FaClock } from 'react-icons/fa';
+import { FaUser, FaBuilding, FaMapMarkerAlt, FaPhone, FaLock, FaInfoCircle, FaCheckCircle, FaClock } from 'react-icons/fa';
 
 interface ContactData {
   type: number;
@@ -39,6 +39,7 @@ const ClientAddWizard: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [gusDataLoaded, setGusDataLoaded] = useState(false);
+  const [manualEntry, setManualEntry] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({}); // Błędy w czasie rzeczywistym
 
   const [formData, setFormData] = useState({
@@ -170,18 +171,8 @@ const ClientAddWizard: React.FC = () => {
       }
     }
 
+    // Nowy krok 2: Adresy (połączone)
     if (stepNum === 2) {
-      // Krok 2 jest opcjonalny - dokumenty i informacje dodatkowe
-      // Walidacja tylko jeśli użytkownik coś wprowadził
-      if (formData.ssn && formData.ssn.length !== 11) {
-        newErrors.ssn = 'PESEL powinien mieć 11 cyfr';
-      }
-      if (formData.taxid && formData.taxid.replace(/-/g, '').length !== 10) {
-        newErrors.taxid = 'NIP powinien mieć 10 cyfr';
-      }
-    }
-
-    if (stepNum === 3) {
       const billingAddress = formData.addresses.find(a => a.location_address_type === 1);
       if (!billingAddress) {
         newErrors.billingAddress = 'Adres rozliczeniowy jest wymagany';
@@ -195,12 +186,23 @@ const ClientAddWizard: React.FC = () => {
       }
     }
 
-    if (stepNum === 5) {
+    // Nowy krok 3: Kontakty
+    if (stepNum === 3) {
       const hasPhone = formData.contacts.some(c => (c.type === 1 || c.type === 4) && c.contact.trim().length > 0);
       const hasEmail = formData.contacts.some(c => c.type === 8 && c.contact.trim().length > 0);
 
       if (!hasPhone && !hasEmail) {
         newErrors.contacts = 'Wymagany jest co najmniej telefon lub email';
+      }
+    }
+
+    // Nowy krok 4: Dokumenty (opcjonalny, ale walidujemy format jeśli wpisano)
+    if (stepNum === 4) {
+      if (formData.ssn && formData.ssn.length !== 11) {
+        newErrors.ssn = 'PESEL powinien mieć 11 cyfr';
+      }
+      if (formData.taxid && formData.taxid.replace(/-/g, '').length !== 10) {
+        newErrors.taxid = 'NIP powinien mieć 10 cyfr';
       }
     }
 
@@ -210,7 +212,7 @@ const ClientAddWizard: React.FC = () => {
 
   const nextStep = () => {
     if (validateStep(step)) {
-      setStep(prev => Math.min(prev + 1, 6));
+      setStep(prev => Math.min(prev + 1, 5));
     }
   };
 
@@ -220,8 +222,8 @@ const ClientAddWizard: React.FC = () => {
   };
 
   const skipStep = () => {
-    // Pomijanie opcjonalnych kroków
-    if (step === 2 || step === 4) {
+    // Pomijanie opcjonalnych kroków (teraz tylko krok 4 - dokumenty)
+    if (step === 4) {
       setStep(prev => prev + 1);
     }
   };
@@ -486,24 +488,24 @@ const ClientAddWizard: React.FC = () => {
   // Krok 2: Dokumenty + Informacje dodatkowe (opcjonalne)
   // Krok 3: Adres rozliczeniowy (wymagany)
   // Krok 4: Adres korespondencyjny (opcjonalny)
-  // Krok 5: Kontakty (wymagany)
-  // Krok 6: PIN, płatności, zgody, informacje dodatkowe + Podsumowanie
+  // Krok 3: Kontakty (wymagany)
+  // Krok 4: Dokumenty + Informacje dodatkowe (opcjonalne)
+  // Krok 5: PIN, płatności, zgody, informacje dodatkowe + Podsumowanie
 
-  const totalSteps = 6;
+  const totalSteps = 5;
   const progress = step > 0 ? ((step / totalSteps) * 100) : 0;
 
   const stepTitles = [
     'Wybór typu',
     formData.type === 1 ? 'Wyszukiwanie w GUS' : 'Dane podstawowe',
-    'Dokumenty i informacje dodatkowe',
-    'Adres rozliczeniowy',
-    'Adres korespondencyjny',
+    'Adresy',
     'Kontakty',
+    'Dokumenty i opcje',
     'PIN, płatności i podsumowanie'
   ];
 
   const isOptionalStep = (stepNum: number): boolean => {
-    return stepNum === 2 || stepNum === 4; // Krok 2 (dokumenty) i 4 (adres korespondencyjny) są opcjonalne
+    return stepNum === 4; // Tylko krok 4 (dokumenty) jest teraz w pełni opcjonalny
   };
 
   const estimatedTime = Math.ceil((totalSteps - step) * 0.5); // ~30 sekund na krok
@@ -619,6 +621,7 @@ const ClientAddWizard: React.FC = () => {
               type="button"
               onClick={() => {
                 setFormData(prev => ({ ...prev, type: 0 }));
+                setManualEntry(false);
                 setStep(1);
               }}
               style={{
@@ -671,6 +674,7 @@ const ClientAddWizard: React.FC = () => {
               type="button"
               onClick={() => {
                 setFormData(prev => ({ ...prev, type: 1 }));
+                setManualEntry(false);
                 setStep(1);
               }}
               style={{
@@ -737,146 +741,156 @@ const ClientAddWizard: React.FC = () => {
       {step === 1 && (
         <div>
           {formData.type === 1 ? (
-            // FIRMA - wyszukiwanie NIP
+            // FIRMA - wyszukiwanie lub wprowadzanie danych
             <div>
-              <div style={{
-                textAlign: 'center',
-                marginBottom: 'var(--spacing-6)'
-              }}>
-                <div style={{
-                  fontSize: 'var(--font-size-4xl)',
-                  color: 'var(--color-primary)',
-                  marginBottom: 'var(--spacing-3)'
-                }}>
-                  <FaBuilding />
-                </div>
-                <h2 style={{
-                  fontSize: 'var(--font-size-xl)',
-                  fontWeight: 'var(--font-weight-bold)',
-                  marginBottom: 'var(--spacing-2)',
-                  color: 'var(--color-text-primary)'
-                }}>
-                  Wyszukaj firmę w bazie GUS
-                </h2>
-                <p style={{
-                  fontSize: 'var(--font-size-base)',
-                  color: 'var(--color-text-secondary)',
-                  maxWidth: '400px',
-                  margin: '0 auto'
-                }}>
-                  Wpisz NIP firmy, a my automatycznie wypełnimy dane z oficjalnej bazy GUS
-                </p>
-              </div>
-
-              <GusSearchInput
-                type="ten"
-                value={formData.taxid}
-                onChange={(value) => {
-                  setFormData(prev => ({ ...prev, taxid: value }));
-                  const error = validateField('taxid', value);
-                  if (error) {
-                    setFieldErrors(prev => ({ ...prev, taxid: error }));
-                  } else {
-                    setFieldErrors(prev => {
-                      const newErrors = { ...prev };
-                      delete newErrors.taxid;
-                      return newErrors;
-                    });
-                  }
-                }}
-                onSuccess={handleGusSuccess}
-                onError={handleGusError}
-                label="Numer NIP"
-                placeholder="1234567890"
-                required
-                autoSearch={true}
-              />
-              {fieldErrors.taxid && (
-                <div style={{ color: 'var(--color-error)', fontSize: 'var(--font-size-sm)', marginTop: 'var(--spacing-1)' }}>
-                  {fieldErrors.taxid}
-                </div>
-              )}
-
-              {gusDataLoaded && formData.lastname && (
-                <div style={{
-                  marginTop: 'var(--spacing-4)',
-                  padding: 'var(--spacing-4)',
-                  backgroundColor: 'rgba(34, 197, 94, 0.1)',
-                  border: '1px solid var(--color-success)',
-                  borderRadius: 'var(--radius-lg)',
-                  animation: 'slideDown 0.3s ease-out'
-                }}>
-                  <div style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 'var(--spacing-2)',
-                    marginBottom: 'var(--spacing-3)',
-                    color: 'var(--color-success)',
-                    fontWeight: 'var(--font-weight-semibold)'
-                  }}>
-                    <FaCheckCircle />
-                    <span>Firma znaleziona!</span>
+              {!gusDataLoaded && !manualEntry ? (
+                // WIDOK WYSZUKIWANIA
+                <div>
+                  <div style={{ textAlign: 'center', marginBottom: 'var(--spacing-6)' }}>
+                    <div style={{ fontSize: 'var(--font-size-4xl)', color: 'var(--color-primary)', marginBottom: 'var(--spacing-3)' }}>
+                      <FaBuilding />
+                    </div>
+                    <h2 style={{ fontSize: 'var(--font-size-xl)', fontWeight: 'var(--font-weight-bold)', marginBottom: 'var(--spacing-2)', color: 'var(--color-text-primary)' }}>
+                      Wyszukaj firmę w bazie GUS
+                    </h2>
+                    <p style={{ fontSize: 'var(--font-size-base)', color: 'var(--color-text-secondary)', maxWidth: '400px', margin: '0 auto' }}>
+                      Wpisz NIP firmy, a my automatycznie wypełnimy dane.
+                    </p>
                   </div>
-                  <div style={{
-                    display: 'grid',
-                    gap: 'var(--spacing-2)',
-                    fontSize: 'var(--font-size-sm)'
-                  }}>
-                    <div><strong>Nazwa:</strong> {formData.lastname}</div>
-                    {formData.taxid && <div><strong>NIP:</strong> {formData.taxid}</div>}
-                    {formData.regon && <div><strong>REGON:</strong> {formData.regon}</div>}
-                    {formData.addresses.length > 0 && formData.addresses[0].location_city_name && (
-                      <div><strong>Adres:</strong> {formData.addresses[0].location_city_name}</div>
-                    )}
-                  </div>
-                  <div style={{
-                    marginTop: 'var(--spacing-3)',
-                    paddingTop: 'var(--spacing-3)',
-                    borderTop: '1px solid rgba(34, 197, 94, 0.2)'
-                  }}>
+
+                  <GusSearchInput
+                    type="ten"
+                    value={formData.taxid}
+                    onChange={(value) => {
+                      setFormData(prev => ({ ...prev, taxid: value }));
+                      const error = validateField('taxid', value);
+                      if (error) setFieldErrors(prev => ({ ...prev, taxid: error }));
+                      else {
+                        setFieldErrors(prev => {
+                          const newErrors = { ...prev };
+                          delete newErrors.taxid;
+                          return newErrors;
+                        });
+                      }
+                    }}
+                    onSuccess={handleGusSuccess}
+                    onError={handleGusError}
+                    label="Numer NIP"
+                    placeholder="1234567890"
+                    required
+                    autoSearch={true}
+                  />
+                  {fieldErrors.taxid && (
+                    <div style={{ color: 'var(--color-error)', fontSize: 'var(--font-size-sm)', marginTop: 'var(--spacing-1)' }}>
+                      {fieldErrors.taxid}
+                    </div>
+                  )}
+
+                  <div style={{ marginTop: 'var(--spacing-4)', textAlign: 'center' }}>
                     <Button
-                      variant="primary"
-                      onClick={nextStep}
-                      block
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 'var(--spacing-2)'
-                      }}
+                      variant="ghost"
+                      onClick={() => setManualEntry(true)}
+                      style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-secondary)' }}
                     >
-                      <span>Kontynuuj</span>
-                      <FaArrowRight />
+                      Wprowadź dane ręcznie
+                    </Button>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 'var(--spacing-3)', marginTop: 'var(--spacing-4)' }}>
+                    <Button variant="secondary" onClick={() => setStep(0)} block>
+                      Wstecz
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                // WIDOK FORMULARZA (GUS SUGGESTED lub MANUAL)
+                <div style={{ animation: 'fadeIn 0.3s ease-out' }}>
+                  {gusDataLoaded && (
+                    <div style={{
+                      padding: 'var(--spacing-3)',
+                      backgroundColor: 'rgba(34, 197, 94, 0.1)',
+                      border: '1px solid var(--color-success)',
+                      borderRadius: 'var(--radius-lg)',
+                      marginBottom: 'var(--spacing-4)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 'var(--spacing-2)',
+                      color: 'var(--color-success)'
+                    }}>
+                      <FaCheckCircle />
+                      <span style={{ fontWeight: 'var(--font-weight-semibold)' }}>Dane pobrane z GUS</span>
+                    </div>
+                  )}
+
+                  <div style={{ display: 'grid', gap: 'var(--spacing-4)' }}>
+                    <div>
+                      <label style={{ display: 'block', marginBottom: 'var(--spacing-1)', fontSize: 'var(--font-size-sm)', fontWeight: 'var(--font-weight-medium)' }}>
+                        Nazwa firmy *
+                      </label>
+                      <Input
+                        type="text"
+                        value={formData.lastname}
+                        onChange={(e) => setFormData(prev => ({ ...prev, lastname: e.target.value }))}
+                        placeholder="Pełna nazwa firmy"
+                        required
+                      />
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--spacing-3)' }}>
+                      <div>
+                        <label style={{ display: 'block', marginBottom: 'var(--spacing-1)', fontSize: 'var(--font-size-sm)', fontWeight: 'var(--font-weight-medium)' }}>
+                          NIP
+                        </label>
+                        <Input
+                          type="text"
+                          value={formData.taxid}
+                          onChange={(e) => setFormData(prev => ({ ...prev, taxid: e.target.value }))}
+                          placeholder="1234567890"
+                          disabled={gusDataLoaded} // Zablokuj edycję NIP jeśli z GUS
+                        />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', marginBottom: 'var(--spacing-1)', fontSize: 'var(--font-size-sm)', fontWeight: 'var(--font-weight-medium)' }}>
+                          REGON
+                        </label>
+                        <Input
+                          type="text"
+                          value={formData.regon}
+                          onChange={(e) => setFormData(prev => ({ ...prev, regon: e.target.value }))}
+                          placeholder="123456789"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', marginBottom: 'var(--spacing-1)', fontSize: 'var(--font-size-sm)', fontWeight: 'var(--font-weight-medium)' }}>
+                        KRS / CEIDG
+                      </label>
+                      <Input
+                        type="text"
+                        value={formData.rbe}
+                        onChange={(e) => setFormData(prev => ({ ...prev, rbe: e.target.value }))}
+                        placeholder="Numer wpisu"
+                      />
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 'var(--spacing-3)', marginTop: 'var(--spacing-4)' }}>
+                    <Button variant="secondary" onClick={() => {
+                      setManualEntry(false);
+                      setGusDataLoaded(false); // Reset GUS state if going back
+                      if (gusDataLoaded) {
+                        setFormData(prev => ({ ...prev, lastname: '', taxid: '', regon: '', rbe: '', addresses: [] }));
+                      }
+                    }} block>
+                      Wstecz
+                    </Button>
+                    <Button variant="primary" onClick={nextStep} block>
+                      Dalej
                     </Button>
                   </div>
                 </div>
               )}
-
-              {!gusDataLoaded && (
-                <div style={{
-                  marginTop: 'var(--spacing-4)',
-                  textAlign: 'center'
-                }}>
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      setStep(2);
-                    }}
-                    style={{
-                      fontSize: 'var(--font-size-sm)',
-                      color: 'var(--color-text-secondary)'
-                    }}
-                  >
-                    Wprowadź dane ręcznie
-                  </Button>
-                </div>
-              )}
-
-              <div style={{ display: 'flex', gap: 'var(--spacing-3)', marginTop: 'var(--spacing-4)' }}>
-                <Button variant="secondary" onClick={() => setStep(0)} block>
-                  Wstecz
-                </Button>
-              </div>
             </div>
           ) : (
             // OSOBA PRYWATNA - podstawowe dane
@@ -1027,10 +1041,10 @@ const ClientAddWizard: React.FC = () => {
         </div>
       )}
 
-      {/* Krok 2: Dokumenty tożsamości + Informacje dodatkowe (OPCJONALNE) */}
-      {step === 2 && (
+      {/* Krok 4: Dokumenty tożsamości + Informacje dodatkowe (OPCJONALNE) */}
+      {step === 4 && (
         <div>
-          {formData.type === 0 ? (
+          {formData.type === 0 && (
             // Osoba prywatna - dokumenty
             <div style={{ display: 'grid', gap: 'var(--spacing-4)' }}>
               <div>
@@ -1076,30 +1090,16 @@ const ClientAddWizard: React.FC = () => {
                 )}
               </div>
               <div>
-                <label style={{
-                  display: 'block',
-                  marginBottom: 'var(--spacing-1)',
-                  fontSize: 'var(--font-size-sm)',
-                  fontWeight: 'var(--font-weight-medium)'
-                }}>
-                  Typ dokumentu
-                </label>
-                <select
+                <Select
+                  label="Typ dokumentu"
                   value={formData.ict}
                   onChange={(e) => setFormData(prev => ({ ...prev, ict: Number(e.target.value) }))}
-                  style={{
-                    width: '100%',
-                    padding: 'var(--spacing-2)',
-                    borderRadius: 'var(--radius-md)',
-                    border: '1px solid var(--color-border)',
-                    fontSize: 'var(--font-size-base)'
-                  }}
                 >
                   <option value={0}>Brak</option>
                   <option value={1}>Dowód osobisty</option>
                   <option value={2}>Paszport</option>
                   <option value={3}>Prawo jazdy</option>
-                </select>
+                </Select>
               </div>
               {formData.ict > 0 && (
                 <>
@@ -1137,198 +1137,6 @@ const ClientAddWizard: React.FC = () => {
                     />
                   </div>
                 </>
-              )}
-            </div>
-          ) : (
-            // Firma - dane firmy (jeśli nie z GUS) lub edycja
-            <div style={{ display: 'grid', gap: 'var(--spacing-4)' }}>
-              {gusDataLoaded ? (
-                <div style={{
-                  padding: 'var(--spacing-4)',
-                  backgroundColor: 'var(--color-bg-secondary)',
-                  borderRadius: 'var(--radius-lg)',
-                  marginBottom: 'var(--spacing-4)'
-                }}>
-                  <div style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 'var(--spacing-2)',
-                    marginBottom: 'var(--spacing-3)',
-                    color: 'var(--color-success)',
-                    fontWeight: 'var(--font-weight-semibold)'
-                  }}>
-                    <FaCheckCircle />
-                    <span>Dane z bazy GUS</span>
-                  </div>
-
-                  <div style={{ display: 'grid', gap: 'var(--spacing-3)' }}>
-                    <div>
-                      <label style={{
-                        display: 'block',
-                        marginBottom: 'var(--spacing-1)',
-                        fontSize: 'var(--font-size-sm)',
-                        fontWeight: 'var(--font-weight-medium)'
-                      }}>
-                        Nazwa firmy *
-                      </label>
-                      <Input
-                        type="text"
-                        value={formData.lastname}
-                        onChange={(e) => setFormData(prev => ({ ...prev, lastname: e.target.value }))}
-                        placeholder="Nazwa firmy"
-                        required
-                      />
-                    </div>
-
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--spacing-3)' }}>
-                      <div>
-                        <label style={{
-                          display: 'block',
-                          marginBottom: 'var(--spacing-1)',
-                          fontSize: 'var(--font-size-sm)',
-                          fontWeight: 'var(--font-weight-medium)'
-                        }}>
-                          NIP
-                        </label>
-                        <Input
-                          type="text"
-                          value={formData.taxid}
-                          onChange={(e) => setFormData(prev => ({ ...prev, taxid: e.target.value }))}
-                          placeholder="1234567890"
-                          disabled
-                        />
-                      </div>
-                      <div>
-                        <label style={{
-                          display: 'block',
-                          marginBottom: 'var(--spacing-1)',
-                          fontSize: 'var(--font-size-sm)',
-                          fontWeight: 'var(--font-weight-medium)'
-                        }}>
-                          REGON
-                        </label>
-                        <Input
-                          type="text"
-                          value={formData.regon}
-                          onChange={(e) => setFormData(prev => ({ ...prev, regon: e.target.value }))}
-                          placeholder="123456789"
-                          disabled
-                        />
-                      </div>
-                    </div>
-
-                    {formData.rbe && (
-                      <div>
-                        <label style={{
-                          display: 'block',
-                          marginBottom: 'var(--spacing-1)',
-                          fontSize: 'var(--font-size-sm)',
-                          fontWeight: 'var(--font-weight-medium)'
-                        }}>
-                          Numer w rejestrze
-                        </label>
-                        <Input
-                          type="text"
-                          value={formData.rbe}
-                          onChange={(e) => setFormData(prev => ({ ...prev, rbe: e.target.value }))}
-                          placeholder="KRS 123456"
-                        />
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div style={{ display: 'grid', gap: 'var(--spacing-4)' }}>
-                  <div>
-                    <label style={{
-                      display: 'block',
-                      marginBottom: 'var(--spacing-1)',
-                      fontSize: 'var(--font-size-sm)',
-                      fontWeight: 'var(--font-weight-medium)'
-                    }}>
-                      Nazwa firmy *
-                    </label>
-                    <Input
-                      type="text"
-                      value={formData.lastname}
-                      onChange={(e) => setFormData(prev => ({ ...prev, lastname: e.target.value }))}
-                      placeholder="Nazwa firmy sp. z o.o."
-                      required
-                    />
-                  </div>
-
-                  <GusSearchInput
-                    type="ten"
-                    value={formData.taxid}
-                    onChange={(value) => {
-                      setFormData(prev => ({ ...prev, taxid: value }));
-                      const error = validateField('taxid', value);
-                      if (error) {
-                        setFieldErrors(prev => ({ ...prev, taxid: error }));
-                      } else {
-                        setFieldErrors(prev => {
-                          const newErrors = { ...prev };
-                          delete newErrors.taxid;
-                          return newErrors;
-                        });
-                      }
-                    }}
-                    onSuccess={handleGusSuccess}
-                    onError={handleGusError}
-                    label="NIP"
-                    placeholder="1234567890"
-                    autoSearch={false}
-                  />
-                  {fieldErrors.taxid && (
-                    <div style={{ color: 'var(--color-error)', fontSize: 'var(--font-size-sm)', marginTop: 'var(--spacing-1)' }}>
-                      {fieldErrors.taxid}
-                    </div>
-                  )}
-
-                  <GusSearchInput
-                    type="regon"
-                    value={formData.regon}
-                    onChange={(value) => {
-                      setFormData(prev => ({ ...prev, regon: value }));
-                      const error = validateField('regon', value);
-                      if (error) {
-                        setFieldErrors(prev => ({ ...prev, regon: error }));
-                      } else {
-                        setFieldErrors(prev => {
-                          const newErrors = { ...prev };
-                          delete newErrors.regon;
-                          return newErrors;
-                        });
-                      }
-                    }}
-                    onSuccess={handleGusSuccess}
-                    onError={handleGusError}
-                    label="REGON"
-                    placeholder="123456789"
-                  />
-                  {fieldErrors.regon && (
-                    <div style={{ color: 'var(--color-error)', fontSize: 'var(--font-size-sm)', marginTop: 'var(--spacing-1)' }}>
-                      {fieldErrors.regon}
-                    </div>
-                  )}
-
-                  <div>
-                    <label style={{
-                      display: 'block',
-                      marginBottom: 'var(--spacing-1)',
-                      fontSize: 'var(--font-size-sm)',
-                      fontWeight: 'var(--font-weight-medium)'
-                    }}>
-                      Numer w rejestrze (KRS/CEIDG)
-                    </label>
-                    <Input
-                      type="text"
-                      value={formData.rbe}
-                      onChange={(e) => setFormData(prev => ({ ...prev, rbe: e.target.value }))}
-                      placeholder="KRS 123456"
-                    />
-                  </div>
-                </div>
               )}
             </div>
           )}
@@ -1399,9 +1207,17 @@ const ClientAddWizard: React.FC = () => {
         </div>
       )}
 
-      {/* Krok 3: Adres rozliczeniowy */}
-      {step === 3 && (
+      {/* Krok 2: Adresy (Rozliczeniowy + Korespondencyjny) */}
+      {step === 2 && (
         <div>
+          <h3 style={{ fontSize: 'var(--font-size-lg)', fontWeight: 'var(--font-weight-bold)', marginBottom: 'var(--spacing-4)' }}>
+            Adresy
+          </h3>
+
+          <div style={{ marginBottom: 'var(--spacing-2)', fontWeight: 'var(--font-weight-medium)' }}>
+            Adres rozliczeniowy (Wymagany)
+          </div>
+
           {formData.addresses.findIndex(a => a.location_address_type === 1) === -1 && (
             <Button
               variant="secondary"
@@ -1428,26 +1244,10 @@ const ClientAddWizard: React.FC = () => {
             );
           })}
 
-          {errors.billingAddress && (
-            <div style={{ color: 'var(--color-error)', fontSize: 'var(--font-size-sm)', marginBottom: 'var(--spacing-2)' }}>
-              {errors.billingAddress}
-            </div>
-          )}
-
-          <div style={{ display: 'flex', gap: 'var(--spacing-3)', marginTop: 'var(--spacing-4)' }}>
-            <Button variant="secondary" onClick={prevStep} block>
-              Wstecz
-            </Button>
-            <Button variant="primary" onClick={nextStep} block>
-              Dalej
-            </Button>
+          <div style={{ margin: 'var(--spacing-6) 0' }}>
+            <div style={{ height: '1px', backgroundColor: 'var(--color-border)' }}></div>
           </div>
-        </div>
-      )}
 
-      {/* Krok 4: Adres korespondencyjny (OPCJONALNY) */}
-      {step === 4 && (
-        <div>
           <div style={{ marginBottom: 'var(--spacing-4)' }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-2)', cursor: 'pointer' }}>
               <input
@@ -1474,12 +1274,15 @@ const ClientAddWizard: React.FC = () => {
                 }}
                 style={{ width: '20px', height: '20px' }}
               />
-              <span>Tak samo jak adres rozliczeniowy</span>
+              <span style={{ fontWeight: 'var(--font-weight-medium)' }}>Adres korespondencyjny taki sam jak rozliczeniowy</span>
             </label>
           </div>
 
           {!formData.sameAsBilling && (
-            <>
+            <div style={{ animation: 'fadeIn 0.3s ease-out' }}>
+              <div style={{ marginBottom: 'var(--spacing-2)', fontWeight: 'var(--font-weight-medium)' }}>
+                Adres korespondencyjny
+              </div>
               {formData.addresses.findIndex(a => a.location_address_type === 0) === -1 && (
                 <Button
                   variant="secondary"
@@ -1505,15 +1308,18 @@ const ClientAddWizard: React.FC = () => {
                   />
                 );
               })}
-            </>
+            </div>
+          )}
+
+          {errors.billingAddress && (
+            <div style={{ color: 'var(--color-error)', fontSize: 'var(--font-size-sm)', marginBottom: 'var(--spacing-2)' }}>
+              {errors.billingAddress}
+            </div>
           )}
 
           <div style={{ display: 'flex', gap: 'var(--spacing-3)', marginTop: 'var(--spacing-4)' }}>
             <Button variant="secondary" onClick={prevStep} block>
               Wstecz
-            </Button>
-            <Button variant="ghost" onClick={skipStep} block>
-              Pomiń (opcjonalne)
             </Button>
             <Button variant="primary" onClick={nextStep} block>
               Dalej
@@ -1522,8 +1328,10 @@ const ClientAddWizard: React.FC = () => {
         </div>
       )}
 
-      {/* Krok 5: Kontakty */}
-      {step === 5 && (
+
+
+      {/* Krok 3: Kontakty */}
+      {step === 3 && (
         <div>
           {formData.contacts.length === 0 && (
             <div style={{ marginBottom: 'var(--spacing-4)' }}>
@@ -1637,8 +1445,8 @@ const ClientAddWizard: React.FC = () => {
         </div>
       )}
 
-      {/* Krok 6: PIN, płatności, zgody + Podsumowanie */}
-      {step === 6 && (
+      {/* Krok 5: PIN, płatności, zgody + Podsumowanie */}
+      {step === 5 && (
         <div>
           <div style={{ display: 'grid', gap: 'var(--spacing-4)', marginBottom: 'var(--spacing-6)' }}>
             <div>
@@ -1660,24 +1468,10 @@ const ClientAddWizard: React.FC = () => {
             </div>
 
             <div>
-              <label style={{
-                display: 'block',
-                marginBottom: 'var(--spacing-1)',
-                fontSize: 'var(--font-size-sm)',
-                fontWeight: 'var(--font-weight-medium)'
-              }}>
-                Termin płatności
-              </label>
-              <select
+              <Select
+                label="Termin płatności"
                 value={formData.paytime}
                 onChange={(e) => setFormData(prev => ({ ...prev, paytime: Number(e.target.value) }))}
-                style={{
-                  width: '100%',
-                  padding: 'var(--spacing-2)',
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--color-border)',
-                  fontSize: 'var(--font-size-base)'
-                }}
               >
                 <option value={-1}>Domyślny</option>
                 <option value={0}>Natychmiast</option>
@@ -1688,7 +1482,7 @@ const ClientAddWizard: React.FC = () => {
                 <option value={30}>30 dni</option>
                 <option value={60}>60 dni</option>
                 <option value={90}>90 dni</option>
-              </select>
+              </Select>
             </div>
 
             <CollapsibleSection title="Zawieszenie odcięcia" icon={<FaLock />} defaultOpen={false}>
@@ -1806,9 +1600,7 @@ const ClientAddWizard: React.FC = () => {
                   cursor: 'pointer'
                 }}
                   onClick={() => {
-                    const billingIndex = formData.addresses.findIndex(a => a.location_address_type === 1);
-                    if (billingIndex >= 0) setStep(3);
-                    else setStep(4);
+                    setStep(2);
                   }}
                 >
                   <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-tertiary)', marginBottom: 'var(--spacing-1)' }}>
@@ -1832,7 +1624,7 @@ const ClientAddWizard: React.FC = () => {
                   borderRadius: 'var(--radius-sm)',
                   cursor: 'pointer'
                 }}
-                  onClick={() => setStep(5)}
+                  onClick={() => setStep(3)}
                 >
                   <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-tertiary)', marginBottom: 'var(--spacing-1)' }}>
                     Kontakty

@@ -793,6 +793,174 @@ Wszystkie błędy zwracane są w formacie:
 
 ---
 
+## 💰 Taryfy i Zobowiązania
+
+### Lista taryf
+
+**GET** `/v1/tariffs`
+
+Pobiera listę dostępnych taryf.
+
+**Query Parameters:**
+- `type` (int, opcjonalne) - Filtruj po typie usługi (1=Internet, 2=Telefonia, 3=TV, 4=Inne)
+
+**Request:**
+```bash
+GET /v1/tariffs?type=1
+Authorization: Bearer <token>
+```
+
+**Response (200):**
+```json
+{
+  "tariffs": [
+    {
+      "id": 1,
+      "name": "Internet Lite",
+      "description": "Pakiet podstawowy",
+      "value": 30.00,
+      "gross_value": 36.90,
+      "netvalue": 30.00,
+      "netflag": 0,
+      "currency": "PLN",
+      "downrate": 128,
+      "uprate": 64,
+      "downceil": 128,
+      "upceil": 64,
+      "period": null,
+      "type": 1,
+      "datefrom": 0,
+      "dateto": 0,
+      "valid": true,
+      "taxid": 1,
+      "taxvalue": 23
+    }
+  ]
+}
+```
+
+**Uwaga:** Prędkości (`downrate`, `uprate`, `downceil`, `upceil`) są w **kbps**.
+
+---
+
+### Lista zobowiązań klienta
+
+**GET** `/v1/customers/{id}/assignments`
+
+Pobiera listę zobowiązań przypisanych do klienta.
+
+**Request:**
+```bash
+GET /v1/customers/123/assignments
+Authorization: Bearer <token>
+```
+
+**Response (200):**
+```json
+{
+  "assignments": [
+    {
+      "id": 1,
+      "tariffid": 2,
+      "tariff_name": "Internet Standard",
+      "tariff_type": 1,
+      "downrate": 256,
+      "uprate": 128,
+      "value": 60.00,
+      "gross_value": 73.80,
+      "currency": "PLN",
+      "period": 3,
+      "period_name": "monthly",
+      "at": 0,
+      "datefrom": 0,
+      "dateto": 0,
+      "suspended": false,
+      "invoice": 0,
+      "settlement": 0,
+      "note": "",
+      "nodes": [1, 2]
+    }
+  ]
+}
+```
+
+**Okresy rozliczeniowe:**
+- `1` = kwartalnie (quarterly)
+- `2` = rocznie (yearly)
+- `3` = miesięcznie (monthly)
+- `4` = jednorazowo (disposable)
+- `5` = ciągłe (continuous)
+
+---
+
+### Dodawanie zobowiązania
+
+**POST** `/v1/customers/{id}/assignments`
+
+Tworzy nowe zobowiązanie dla klienta.
+
+**Request:**
+```json
+{
+  "tariffid": 1,
+  "period": 3,
+  "at": 0,
+  "datefrom": 0,
+  "dateto": 0,
+  "taxid": 1,
+  "invoice": 0,
+  "settlement": 0,
+  "suspended": 0,
+  "nodes": [],
+  "note": "Zobowiązanie dodane przez PWA"
+}
+```
+
+**Pola wymagane:**
+- `tariffid` (int lub null dla "tariffless liability")
+- `taxid` (int) - ID stawki VAT
+
+**Pola opcjonalne:**
+- `value` (float) - nadpisana cena (jeśli null, użyta z taryfy)
+- `netflag` (int) - czy cena netto (0=brutto, 1=netto)
+- `period` (int) - domyślnie 3 (monthly)
+- `at` (int) - dzień miesiąca wystawienia faktury (0 = ostatni dzień)
+- `datefrom` (timestamp) - data rozpoczęcia (0 = teraz)
+- `dateto` (timestamp) - data zakończenia (0 = bez końca)
+- `invoice` (int) - czy generować fakturę
+- `settlement` (int) - rozliczenie na początek okresu
+- `suspended` (int) - czy zawieszone
+- `nodes` (array) - IDs węzłów do powiązania
+- `note` (string) - notatka
+- `paytime` (int) - termin płatności w dniach
+- `paytype` (int) - sposób płatności
+- `count` (float) - ilość (domyślnie 1)
+
+**Response (201):**
+```json
+{
+  "success": true,
+  "assignment_id": 15,
+  "message": "Zobowiązanie dodane pomyślnie"
+}
+```
+
+**Response (400):**
+```json
+{
+  "error": "Tax ID is required"
+}
+```
+
+**Response (404):**
+```json
+{
+  "error": "Customer not found"
+}
+```
+
+---
+
 ## 🔄 Rate Limiting
 
 **Obecnie:** Brak rate limitingu (do implementacji - zobacz [TODO.md](./TODO.md))

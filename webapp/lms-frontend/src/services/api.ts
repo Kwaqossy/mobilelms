@@ -834,5 +834,68 @@ export const api = {
       }
     }
     return res.json();
-  }
+  },
+
+  // Tariffs and Assignments
+  getTariffs: async (type?: number) => {
+    const params = new URLSearchParams();
+    if (type !== undefined) {
+      params.append('type', type.toString());
+    }
+    const query = params.toString();
+    const res = await fetchWithAuth(`${API_URL}/v1/tariffs${query ? `?${query}` : ''}`, {
+      headers: getHeaders(),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to fetch tariffs');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(res.status === 401 ? 'Unauthorized' : 'Failed to fetch tariffs');
+        }
+        throw e;
+      }
+    }
+    return res.json();
+  },
+  getCustomerAssignments: async (customerId: number | string) => {
+    const res = await fetchWithAuth(`${API_URL}/v1/customers/${customerId}/assignments`, {
+      headers: getHeaders(),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to fetch assignments');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(res.status === 401 ? 'Unauthorized' : 'Failed to fetch assignments');
+        }
+        throw e;
+      }
+    }
+    return res.json();
+  },
+  createAssignment: async (customerId: number | string, data: Payload) => {
+    const res = await fetchWithAuth(`${API_URL}/v1/customers/${customerId}/assignments`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(data),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to create assignment');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(`Failed to create assignment: ${res.status} ${res.statusText}`);
+        }
+        throw e;
+      }
+    }
+    return res.json();
+  },
 };

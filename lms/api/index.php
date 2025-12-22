@@ -643,6 +643,12 @@ if ($route === '/login' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     handle_get_map_status();
 } elseif ($route === '/ping' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     handle_ping();
+} elseif ($route === '/v1/tariffs' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    handle_get_tariffs();
+} elseif (preg_match('/^\/v1\/customers\/(\d+)\/assignments$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    handle_get_customer_assignments($matches[1]);
+} elseif (preg_match('/^\/v1\/customers\/(\d+)\/assignments$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    handle_create_customer_assignment($matches[1]);
 } else {
     http_response_code(404);
     echo json_encode(['error' => 'Endpoint not found']);
@@ -1226,46 +1232,27 @@ function handle_get_client_details($client_id) {
         $client['fullname'] = trim($client['lastname'] . ' ' . $client['name']);
         
         // Pobierz adresy - próbuj różne możliwe nazwy tabel
-        $addresses = [];
+        // Pobierz adresy - poprawna tabela to addresses połączona przez customer_addresses
         try {
-            // Próbuj najpierw customeraddresses (bez podkreślnika)
             $addresses = $DB->GetAll("SELECT 
-                id,
-                location_address_type,
-                location_street_name,
-                location_house,
-                location_flat,
-                location_zip,
-                location_city_name,
-                location_state_name,
-                location_country_id,
-                location_postoffice,
-                location_longitude,
-                location_latitude
-            FROM customeraddresses 
-            WHERE customerid = ?", [$client_id]);
+                a.id,
+                ca.type AS location_address_type,
+                a.street AS location_street_name,
+                a.house AS location_house,
+                a.flat AS location_flat,
+                a.zip AS location_zip,
+                a.city AS location_city_name,
+                a.state AS location_state_name,
+                a.country_id AS location_country_id,
+                a.postoffice AS location_postoffice,
+                NULL AS location_longitude,
+                NULL AS location_latitude
+            FROM addresses a
+            JOIN customer_addresses ca ON ca.address_id = a.id
+            WHERE ca.customer_id = ?", [$client_id]);
         } catch (Exception $e) {
-            // Jeśli nie działa, próbuj addresses
-            try {
-                $addresses = $DB->GetAll("SELECT 
-                    id,
-                    location_address_type,
-                    location_street_name,
-                    location_house,
-                    location_flat,
-                    location_zip,
-                    location_city_name,
-                    location_state_name,
-                    location_country_id,
-                    location_postoffice,
-                    location_longitude,
-                    location_latitude
-                FROM addresses 
-                WHERE customerid = ?", [$client_id]);
-            } catch (Exception $e2) {
-                // Jeśli też nie działa, zostaw puste
-                $addresses = [];
-            }
+            $addresses = [];
+            error_log("Error fetching addresses: " . $e->getMessage());
         }
         $client['addresses'] = $addresses ?: [];
         
@@ -1297,6 +1284,34 @@ function handle_get_client_details($client_id) {
         }
         $client['nodes'] = $nodes ?: [];
         
+        // Flatten addresses for frontend convenience
+        $client['address'] = '';
+        if (!empty($client['addresses'])) {
+            // Prefer billing address (type 1)
+            $addr = null;
+            foreach ($client['addresses'] as $a) {
+                if (($a['location_address_type'] ?? 1) == 1) {
+                    $addr = $a;
+                    break;
+                }
+            }
+            if (!$addr) $addr = $client['addresses'][0];
+            
+            $parts = [];
+            if (!empty($addr['location_street_name'])) {
+                $street = $addr['location_street_name'];
+                if (!empty($addr['location_house'])) $street .= ' ' . $addr['location_house'];
+                if (!empty($addr['location_flat'])) $street .= '/' . $addr['location_flat'];
+                $parts[] = $street;
+            }
+            if (!empty($addr['location_city_name'])) {
+                $city = $addr['location_city_name'];
+                if (!empty($addr['location_zip'])) $city = $addr['location_zip'] . ' ' . $city;
+                $parts[] = $city;
+            }
+            $client['address'] = implode(', ', $parts);
+        }
+
         // Pobierz kontakty
         $contacts = $DB->GetAll("SELECT 
             id, 
@@ -1306,6 +1321,21 @@ function handle_get_client_details($client_id) {
         FROM customercontacts 
         WHERE customerid = ?", [$client_id]);
         $client['contacts'] = $contacts ?: [];
+        
+        // Flatten contacts for frontend convenience
+        $client['email'] = '';
+        $client['phone'] = '';
+        
+        if (!empty($client['contacts'])) {
+            foreach ($client['contacts'] as $contact) {
+                if ($contact['type'] == 8 && empty($client['email'])) { // CONTACT_EMAIL
+                    $client['email'] = $contact['contact'];
+                }
+                if (($contact['type'] == 1 || $contact['type'] == 4) && empty($client['phone'])) { // MOBILE or LANDLINE
+                    $client['phone'] = $contact['contact'];
+                }
+            }
+        }
 
         http_response_code(200);
         echo json_encode($client);
@@ -3719,5 +3749,272 @@ function handle_ping() {
     } catch (Exception $e) {
         http_response_code(500);
         echo json_encode(['error' => 'Error executing ping: ' . $e->getMessage()]);
+    }
+}
+
+/**
+ * GET /v1/tariffs - Lista dostępnych taryf
+ */
+function handle_get_tariffs() {
+    global $LMS;
+    
+    try {
+        // Opcjonalny filtr po typie usługi
+        $service_type = isset($_GET['type']) ? (int)$_GET['type'] : null;
+        
+        // Pobierz taryfy przez LMSFinanceManager
+        $tariffs = $LMS->GetTariffs();
+        
+        if (empty($tariffs)) {
+            http_response_code(200);
+            echo json_encode(['tariffs' => []]);
+            return;
+        }
+        
+        $result = [];
+        foreach ($tariffs as $tariff) {
+            // Filtruj po typie jeśli podano
+            if ($service_type !== null && (int)$tariff['tarifftype'] !== $service_type) {
+                continue;
+            }
+            
+            // Oblicz wartość brutto
+            $gross_value = $tariff['value'];
+            if (isset($tariff['netflag']) && $tariff['netflag'] && isset($tariff['taxvalue'])) {
+                $gross_value = round($tariff['netvalue'] * (1 + $tariff['taxvalue'] / 100), 2);
+            }
+            
+            $result[] = [
+                'id' => (int)$tariff['id'],
+                'name' => $tariff['name'],
+                'description' => $tariff['description'] ?? '',
+                'value' => (float)$tariff['value'],
+                'gross_value' => (float)$gross_value,
+                'netvalue' => isset($tariff['netvalue']) ? (float)$tariff['netvalue'] : null,
+                'netflag' => isset($tariff['netflag']) ? (int)$tariff['netflag'] : 0,
+                'currency' => $tariff['currency'] ?? 'PLN',
+                'downrate' => (int)($tariff['downrate'] ?? 0),
+                'uprate' => (int)($tariff['uprate'] ?? 0),
+                'downceil' => (int)($tariff['downceil'] ?? 0),
+                'upceil' => (int)($tariff['upceil'] ?? 0),
+                'period' => isset($tariff['period']) ? (int)$tariff['period'] : null,
+                'type' => (int)$tariff['tarifftype'],
+                'datefrom' => (int)($tariff['datefrom'] ?? 0),
+                'dateto' => (int)($tariff['dateto'] ?? 0),
+                'valid' => !empty($tariff['valid']),
+                'taxid' => (int)$tariff['taxid'],
+                'taxvalue' => (float)($tariff['taxvalue'] ?? 0)
+            ];
+        }
+        
+        http_response_code(200);
+        echo json_encode(['tariffs' => $result]);
+        
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error fetching tariffs: ' . $e->getMessage()]);
+    }
+}
+
+/**
+ * GET /v1/customers/{id}/assignments - Lista zobowiązań klienta
+ */
+function handle_get_customer_assignments($customer_id) {
+    global $LMS, $DB;
+    
+    try {
+        $customer_id = (int)$customer_id;
+        
+        // Sprawdź czy klient istnieje (używamy customers, nie customerview bo customerview ma ACL)
+        $customer = $DB->GetRow('SELECT id FROM customers WHERE id = ? AND deleted = 0', [$customer_id]);
+        if (!$customer) {
+            http_response_code(404);
+            echo json_encode(['error' => 'Customer not found']);
+            return;
+        }
+        
+        // Pobierz zobowiązania klienta
+        $assignments = $LMS->GetCustomerAssignments($customer_id, true);
+        
+        if (empty($assignments)) {
+            http_response_code(200);
+            echo json_encode(['assignments' => []]);
+            return;
+        }
+        
+        $result = [];
+        foreach ($assignments as $assignment) {
+            // Określ nazwę okresu rozliczeniowego
+            $period_names = [
+                1 => 'quarterly',
+                2 => 'yearly',
+                3 => 'monthly',
+                4 => 'disposable',
+                5 => 'continuous'
+            ];
+            $period_name = $period_names[$assignment['period']] ?? 'unknown';
+            
+            // Pobierz powiązane węzły jeśli istnieją
+            $nodes = [];
+            if (!empty($assignment['nodes'])) {
+                $nodes = array_map('intval', explode(',', $assignment['nodes']));
+            }
+            
+            $result[] = [
+                'id' => (int)$assignment['id'],
+                'tariffid' => isset($assignment['tariffid']) ? (int)$assignment['tariffid'] : null,
+                'tariff_name' => $assignment['tariffname'] ?? $assignment['name'] ?? '',
+                'tariff_type' => isset($assignment['tarifftype']) ? (int)$assignment['tarifftype'] : null,
+                'downrate' => (int)($assignment['downrate'] ?? 0),
+                'uprate' => (int)($assignment['uprate'] ?? 0),
+                'value' => (float)($assignment['value'] ?? 0),
+                'gross_value' => (float)($assignment['grossvalue'] ?? $assignment['value'] ?? 0),
+                'currency' => $assignment['currency'] ?? 'PLN',
+                'period' => (int)$assignment['period'],
+                'period_name' => $period_name,
+                'at' => (int)($assignment['at'] ?? 0),
+                'datefrom' => (int)($assignment['datefrom'] ?? 0),
+                'dateto' => (int)($assignment['dateto'] ?? 0),
+                'suspended' => !empty($assignment['suspended']),
+                'invoice' => (int)($assignment['invoice'] ?? 0),
+                'settlement' => (int)($assignment['settlement'] ?? 0),
+                'note' => $assignment['note'] ?? '',
+                'nodes' => $nodes
+            ];
+        }
+        
+        http_response_code(200);
+        echo json_encode(['assignments' => $result]);
+        
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error fetching assignments: ' . $e->getMessage()]);
+    }
+}
+
+/**
+ * POST /v1/customers/{id}/assignments - Dodanie zobowiązania do klienta
+ */
+function handle_create_customer_assignment($customer_id) {
+    global $LMS, $DB;
+    
+    try {
+        $customer_id = (int)$customer_id;
+        
+        // Sprawdź czy klient istnieje (używamy customers, nie customerview bo customerview ma ACL)
+        $customer = $DB->GetRow('SELECT id, divisionid FROM customers WHERE id = ? AND deleted = 0', [$customer_id]);
+        if (!$customer) {
+            http_response_code(404);
+            echo json_encode(['error' => 'Customer not found']);
+            return;
+        }
+        
+        // Pobierz dane wejściowe
+        $input = json_decode(file_get_contents('php://input'), true);
+        if (!is_array($input)) {
+            send_error(400, 'Invalid JSON payload');
+        }
+        
+        // Walidacja podstawowa
+        $tariffid = isset($input['tariffid']) ? (int)$input['tariffid'] : null;
+        $taxid = isset($input['taxid']) ? (int)$input['taxid'] : null;
+        
+        // Jeśli wybrano taryfę (nie tariffless)
+        if ($tariffid !== null && $tariffid > 0) {
+            // Sprawdź czy taryfa istnieje
+            $tariff = $DB->GetRow('SELECT id, value, taxid, netvalue, flags FROM tariffs WHERE id = ?', [$tariffid]);
+            if (!$tariff) {
+                send_error(400, 'Tariff not found');
+            }
+            
+            // Jeśli nie podano taxid, użyj z taryfy
+            if ($taxid === null) {
+                $taxid = (int)$tariff['taxid'];
+            }
+        }
+        
+        // Walidacja taxid
+        if ($taxid === null || $taxid <= 0) {
+            send_error(400, 'Tax ID is required');
+        }
+        
+        // Pobierz wartość podatku
+        $taxvalue = $DB->GetOne('SELECT value FROM taxes WHERE id = ?', [$taxid]);
+        if ($taxvalue === null) {
+            send_error(400, 'Invalid tax ID');
+        }
+        
+        // Przygotuj dane dla AddAssignment
+        $assignment_data = [
+            'customerid' => $customer_id,
+            'tariffid' => $tariffid,
+            'period' => isset($input['period']) ? (int)$input['period'] : 3, // default: monthly
+            'at' => isset($input['at']) ? (int)$input['at'] : 0,
+            'datefrom' => isset($input['datefrom']) ? (int)$input['datefrom'] : 0,
+            'dateto' => isset($input['dateto']) ? (int)$input['dateto'] : 0,
+            'invoice' => isset($input['invoice']) ? (int)$input['invoice'] : 0,
+            'settlement' => isset($input['settlement']) ? (int)$input['settlement'] : 0,
+            'suspended' => isset($input['suspended']) ? (int)$input['suspended'] : 0,
+            'taxid' => $taxid,
+            'taxvalue' => (float)$taxvalue,
+            'note' => isset($input['note']) ? trim($input['note']) : '',
+            'pdiscount' => 0,
+            'vdiscount' => 0,
+            'paytime' => isset($input['paytime']) ? (int)$input['paytime'] : null,
+            'paytype' => isset($input['paytype']) ? (int)$input['paytype'] : null,
+            'count' => isset($input['count']) ? (float)$input['count'] : 1,
+        ];
+        
+        // Obsługa nadpisanej ceny
+        if (isset($input['value']) && $input['value'] !== null) {
+            $assignment_data['value'] = (float)$input['value'];
+            $assignment_data['netflag'] = isset($input['netflag']) ? (int)$input['netflag'] : 0;
+            
+            // Oblicz netvalue lub grossvalue w zależności od netflag
+            if ($assignment_data['netflag']) {
+                $assignment_data['netvalue'] = (float)$input['value'];
+            } else {
+                $assignment_data['netvalue'] = round($input['value'] / (1 + $taxvalue / 100), 3);
+            }
+        }
+        
+        // Obsługa powiązanych węzłów
+        if (isset($input['nodes']) && is_array($input['nodes'])) {
+            $assignment_data['nodes'] = [];
+            foreach ($input['nodes'] as $node_id) {
+                $node_id = (int)$node_id;
+                if ($node_id > 0) {
+                    $assignment_data['nodes'][$node_id] = $node_id;
+                }
+            }
+        }
+        
+        // Dodaj zobowiązanie przez LMS Manager
+        $DB->BeginTrans();
+        
+        try {
+            $assignment_id = $LMS->AddAssignment($assignment_data);
+            
+            if (!$assignment_id) {
+                throw new Exception('Failed to create assignment');
+            }
+            
+            $DB->CommitTrans();
+            
+            http_response_code(201);
+            echo json_encode([
+                'success' => true,
+                'assignment_id' => (int)$assignment_id,
+                'message' => 'Zobowiązanie dodane pomyślnie'
+            ]);
+            
+        } catch (Exception $e) {
+            $DB->RollbackTrans();
+            throw $e;
+        }
+        
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error creating assignment: ' . $e->getMessage()]);
     }
 }
