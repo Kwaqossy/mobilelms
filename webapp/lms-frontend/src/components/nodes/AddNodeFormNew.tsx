@@ -5,6 +5,7 @@ import { Button, Input, CollapsibleSection } from '../ui';
 import NodeTypeSelector from './NodeTypeSelector';
 import type { NodeType } from './nodeTypeOptions';
 import MacAddressInput from './MacAddressInput';
+import IPSelectionModal from './IPSelectionModal';
 import {
   validateNodeName,
   validateIPAddress,
@@ -64,6 +65,7 @@ const AddNodeFormNew: React.FC = () => {
   const [networks, setNetworks] = useState<Network[]>([]);
   const [availableIPs, setAvailableIPs] = useState<string[]>([]);
   const [firstFreeLoading, setFirstFreeLoading] = useState(false);
+  const [isIPModalOpen, setIsIPModalOpen] = useState(false);
 
   const [formData, setFormData] = useState<NodeFormData>({
     name: '',
@@ -583,6 +585,7 @@ const AddNodeFormNew: React.FC = () => {
               )}
             </div>
 
+            {/* IP Address Selection with Chips */}
             <div>
               <label style={{
                 display: 'flex',
@@ -596,44 +599,95 @@ const AddNodeFormNew: React.FC = () => {
                 <FaNetworkWired />
                 Adres IP *
               </label>
-              <div style={{ position: 'relative' }}>
-                <Input
-                  type="text"
-                  list="available-ips"
-                  value={formData.ipaddr}
-                  onChange={(e) => {
-                    setFormData(prev => ({ ...prev, ipaddr: e.target.value }));
-                    if (errors.ipaddr) {
-                      setErrors(prev => ({ ...prev, ipaddr: '' }));
-                    }
-                  }}
-                  placeholder="Wybierz z listy lub wpisz adres IP"
-                  disabled={loading}
-                  style={{
-                    fontFamily: 'var(--font-family-mono)',
-                    paddingRight: firstFreeLoading ? 'var(--spacing-12)' : 'var(--spacing-2)'
-                  }}
-                />
-                <datalist id="available-ips">
-                  {availableIPs.map(ip => (
-                    <option key={ip} value={ip} />
-                  ))}
-                </datalist>
 
-                {firstFreeLoading && (
-                  <div style={{
-                    position: 'absolute',
-                    right: 'var(--spacing-3)',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    fontSize: 'var(--font-size-xs)',
-                    color: 'var(--color-text-tertiary)',
-                    pointerEvents: 'none'
-                  }}>
-                    Pobieranie...
-                  </div>
-                )}
+              <div style={{ display: 'flex', gap: 'var(--spacing-2)', alignItems: 'center' }}>
+                <div style={{ position: 'relative', flex: 1 }}>
+                  <Input
+                    type="text"
+                    value={formData.ipaddr}
+                    onChange={(e) => {
+                      setFormData(prev => ({ ...prev, ipaddr: e.target.value }));
+                      if (errors.ipaddr) {
+                        setErrors(prev => ({ ...prev, ipaddr: '' }));
+                      }
+                    }}
+                    placeholder="Wpisz lub wybierz adres IP"
+                    disabled={loading}
+                    style={{
+                      fontFamily: 'var(--font-family-mono)',
+                      paddingRight: firstFreeLoading ? 'var(--spacing-12)' : 'var(--spacing-2)'
+                    }}
+                  />
+                  {firstFreeLoading && (
+                    <div style={{
+                      position: 'absolute',
+                      right: 'var(--spacing-3)',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      fontSize: 'var(--font-size-xs)',
+                      color: 'var(--color-text-tertiary)',
+                      pointerEvents: 'none'
+                    }}>
+                      Pobieranie...
+                    </div>
+                  )}
+                </div>
+
+                <Button
+                  variant="secondary"
+                  onClick={() => setIsIPModalOpen(true)}
+                  disabled={!formData.netid || loading}
+                  title="Wybierz z listy"
+                >
+                  Lista
+                </Button>
               </div>
+
+              {/* Quick Select Chips */}
+              {availableIPs.length > 0 && (
+                <div style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: 'var(--spacing-2)',
+                  marginTop: 'var(--spacing-2)'
+                }}>
+                  {availableIPs.slice(0, 3).map(ip => (
+                    <button
+                      key={ip}
+                      type="button"
+                      onClick={() => setFormData(prev => ({ ...prev, ipaddr: ip }))}
+                      style={{
+                        background: formData.ipaddr === ip ? 'var(--color-primary-light)' : 'var(--color-bg-secondary)',
+                        color: formData.ipaddr === ip ? 'var(--color-primary)' : 'var(--color-text-primary)',
+                        border: `1px solid ${formData.ipaddr === ip ? 'var(--color-primary)' : 'var(--color-border)'}`,
+                        borderRadius: 'var(--radius-full)',
+                        padding: '4px 12px',
+                        fontSize: 'var(--font-size-xs)',
+                        cursor: 'pointer',
+                        fontFamily: 'var(--font-family-mono)'
+                      }}
+                    >
+                      {ip}
+                    </button>
+                  ))}
+                  {availableIPs.length > 3 && (
+                    <button
+                      type="button"
+                      onClick={() => setIsIPModalOpen(true)}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        color: 'var(--color-primary)',
+                        fontSize: 'var(--font-size-xs)',
+                        cursor: 'pointer',
+                        textDecoration: 'underline'
+                      }}
+                    >
+                      Więcej...
+                    </button>
+                  )}
+                </div>
+              )}
 
               {errors.ipaddr && (
                 <div style={{
@@ -1056,6 +1110,12 @@ const AddNodeFormNew: React.FC = () => {
           </label>
         </div>
       )}
+      <IPSelectionModal
+        isOpen={isIPModalOpen}
+        onClose={() => setIsIPModalOpen(false)}
+        networkId={formData.netid}
+        onSelect={(ip) => setFormData(prev => ({ ...prev, ipaddr: ip }))}
+      />
     </div>
   );
 };

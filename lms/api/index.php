@@ -1483,6 +1483,10 @@ function handle_get_suggested_ips($netid) {
         send_error(400, 'Invalid network id');
     }
 
+    $limit = isset($_GET['limit']) ? (int)$_GET['limit'] : 10;
+    if ($limit <= 0) $limit = 10;
+    if ($limit > 256) $limit = 256; // Cap at 256 for safety
+
     try {
         $networkManager = new LMSNetworkManager($DB, $auth, $LMSCache, $SYSLOG);
         $network = $networkManager->GetNetworkRecord($netid, 1, 256, true);
@@ -1495,7 +1499,7 @@ function handle_get_suggested_ips($netid) {
                 $nodeName = $network['nodes']['name'][$i] ?? '';
                 if (empty($nodeId) && empty($nodeName)) {
                     $ips[] = $network['nodes']['address'][$i];
-                    if (count($ips) >= 10) { // Limit to 10 suggestions
+                    if (count($ips) >= $limit) {
                         break;
                     }
                 }

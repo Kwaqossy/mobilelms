@@ -14,7 +14,7 @@ const ClientNodeList: React.FC<NodeListProps> = ({ nodes, onAddNode, onNodeClick
         <div style={{ marginTop: 'var(--spacing-4)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--spacing-3)' }}>
                 <h3 style={{ margin: 0, fontSize: 'var(--font-size-lg)' }}>
-                    Urządzenia ({nodes.length})
+                    Komputery ({nodes.length})
                 </h3>
                 <Button
                     variant="success"
@@ -42,7 +42,7 @@ const ClientNodeList: React.FC<NodeListProps> = ({ nodes, onAddNode, onNodeClick
                         borderRadius: 'var(--border-radius-md)',
                         color: 'var(--color-text-secondary)'
                     }}>
-                        Brak urządzeń podłączonych do tego klienta.
+                        Brak komputerów podłączonych do tego klienta.
                     </div>
                 )}
             </div>

@@ -200,6 +200,63 @@ paths:
         '401':
           description: Nieprawidłowy token
 
+  /api/ping:
+    post:
+      summary: Ping hosta
+      description: Wykonuje ping na wskazany host/IP i zwraca statystyki.
+      parameters:
+        - in: query
+          name: token
+          required: true
+          schema:
+            type: string
+          description: Token JWT.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - host
+              properties:
+                host:
+                  type: string
+                  description: IP lub nazwa hosta.
+                  example: '8.8.8.8'
+                count:
+                  type: integer
+                  description: Liczba pakietów (max 10).
+                  example: 3
+      responses:
+        '200':
+          description: Wynik pingowania
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  host:
+                    type: string
+                  success:
+                    type: boolean
+                  time:
+                    type: number
+                    nullable: true
+                    description: Średni czas w ms.
+                  packetLoss:
+                    type: integer
+                    nullable: true
+                    description: Utracone pakiety w %.
+                  output:
+                    type: string
+        '400':
+          description: Nieprawidłowe dane wejściowe
+        '401':
+          description: Nieprawidłowy token
+        '500':
+          description: Błąd wykonania ping
+
   /api/events:
     get:
       summary: Lista zdarzeń (terminarz)

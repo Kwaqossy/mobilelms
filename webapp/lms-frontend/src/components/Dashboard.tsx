@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
-import DashboardHeader from './dashboard/DashboardHeader';
+
 import QuickActions from './dashboard/QuickActions';
 import UrgentTasks from './dashboard/UrgentTasks';
 import NetworkStatus from './dashboard/NetworkStatus';
@@ -52,7 +52,6 @@ const Dashboard: React.FC = () => {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [userName, setUserName] = useState<string>('');
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -60,17 +59,6 @@ const Dashboard: React.FC = () => {
     if (!token) {
       navigate('/login');
       return;
-    }
-
-    // Pobierz nazwę użytkownika z tokena (jeśli dostępna)
-    try {
-      const userData = localStorage.getItem('user_data');
-      if (userData) {
-        const user = JSON.parse(userData);
-        setUserName(user.name || user.login || '');
-      }
-    } catch {
-      // Ignoruj błąd parsowania
     }
 
     const fetchStats = async () => {
@@ -92,12 +80,6 @@ const Dashboard: React.FC = () => {
 
     fetchStats();
   }, [navigate]);
-
-  const handleLogout = () => {
-    localStorage.removeItem('jwt_token');
-    localStorage.removeItem('user_data');
-    navigate('/login');
-  };
 
   if (loading) {
     return (
@@ -142,8 +124,8 @@ const Dashboard: React.FC = () => {
 
   return (
     <div className="container">
-      {/* SEKCJA: Header (Mobile-First) */}
-      <DashboardHeader userName={userName} onLogout={handleLogout} />
+      {/* SEKCJA: Header (Mobile-First) - REMOVED (Global Header used instead) */}
+
 
       {/* Globalne wyszukiwanie */}
       <div style={{ marginBottom: 'var(--spacing-4)' }}>

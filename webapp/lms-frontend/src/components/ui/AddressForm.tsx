@@ -1,5 +1,6 @@
 import React from 'react';
 import Input from './Input';
+import Select from './Select';
 import Button from './Button';
 import { FaMapMarkerAlt, FaTrash } from 'react-icons/fa';
 
@@ -43,6 +44,17 @@ const AddressForm: React.FC<AddressFormProps> = ({
       location_address_type: addressType
     });
   };
+
+  React.useEffect(() => {
+    // Jeśli pole województwa jest puste, spróbuj pobrać ostatnio wybrane z localStorage
+    if (!address.location_state_name) {
+      const lastProvince = localStorage.getItem('last_selected_province');
+      if (lastProvince) {
+        updateField('location_state_name', lastProvince);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Uruchom tylko raz przy montowaniu komponentu (dla danej instancji formularza)
 
   const addressTypeLabels: Record<number, string> = {
     0: 'Adres korespondencyjny',
@@ -114,13 +126,37 @@ const AddressForm: React.FC<AddressFormProps> = ({
         </div>
 
         {/* Województwo */}
-        <Input
+        <Select
           label="Województwo"
-          type="text"
           value={address.location_state_name || ''}
-          onChange={(e) => updateField('location_state_name', e.target.value)}
-          placeholder="mazowieckie"
-        />
+          onChange={(e) => {
+            const val = e.target.value;
+            updateField('location_state_name', val);
+            if (val) {
+              localStorage.setItem('last_selected_province', val);
+            }
+          }}
+        >
+          <option value="">-- wybierz --</option>
+          {[
+            'dolnośląskie',
+            'kujawsko-pomorskie',
+            'lubelskie',
+            'lubuskie',
+            'łódzkie',
+            'małopolskie',
+            'mazowieckie',
+            'opolskie',
+            'podkarpackie',
+            'podlaskie',
+            'pomorskie',
+            'śląskie',
+            'świętokrzyskie',
+            'warmińsko-mazurskie',
+            'wielkopolskie',
+            'zachodniopomorskie'
+          ].map(v => <option key={v} value={v}>{v}</option>)}
+        </Select>
 
         {/* Przyciski akcji */}
         <div style={{

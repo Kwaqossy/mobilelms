@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FaSignOutAlt, FaUser, FaSearch, FaTimes, FaSun, FaMoon } from 'react-icons/fa';
+import { FaSignOutAlt, FaUser, FaSearch, FaTimes, FaSun, FaMoon, FaCog } from 'react-icons/fa';
 import { useTheme } from '../../context/ThemeContext';
 import GlobalSearch from '../GlobalSearch';
 
@@ -26,7 +26,7 @@ const Header: React.FC = () => {
   if (userData) {
     try {
       const user = JSON.parse(userData);
-      userName = user.name || user.login || 'Użytkownik';
+      userName = (user.name || user.login || 'Użytkownik').split(' ')[0];
     } catch (e) {
       console.error('Error parsing user data:', e);
     }
@@ -51,15 +51,33 @@ const Header: React.FC = () => {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                width: '40px',
-                height: '40px',
+                width: '44px',
+                height: '44px',
                 padding: 0,
                 borderRadius: 'var(--border-radius-full)',
                 minWidth: 'auto',
                 color: 'var(--color-primary)'
               }}
             >
-              {resolvedTheme === 'dark' ? <FaSun /> : <FaMoon />}
+              {resolvedTheme === 'dark' ? <FaSun size={20} /> : <FaMoon size={20} />}
+            </button>
+            <button
+              className="btn btn-ghost btn-sm"
+              onClick={() => navigate('/settings')}
+              title="Ustawienia"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: '44px',
+                height: '44px',
+                padding: 0,
+                borderRadius: 'var(--border-radius-full)',
+                minWidth: 'auto',
+                color: 'var(--color-text-secondary)'
+              }}
+            >
+              <FaCog size={20} />
             </button>
             <button
               className="btn btn-ghost btn-sm"
@@ -69,27 +87,32 @@ const Header: React.FC = () => {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                width: '40px',
-                height: '40px',
+                width: '44px',
+                height: '44px',
                 padding: 0,
                 borderRadius: 'var(--border-radius-full)',
                 minWidth: 'auto',
               }}
             >
-              <FaSearch />
+              <FaSearch size={20} />
             </button>
             <button
-              className="btn btn-error btn-sm app-header-logout"
+              className="btn btn-ghost btn-sm app-header-logout"
               onClick={handleLogout}
               title="Wyloguj"
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: 'var(--spacing-2)',
-                minWidth: 'auto'
+                justifyContent: 'center',
+                width: '44px',
+                height: '44px',
+                padding: 0,
+                borderRadius: 'var(--border-radius-full)',
+                minWidth: 'auto',
+                color: 'var(--color-error)'
               }}
             >
-              <FaSignOutAlt /> <span>Wyloguj</span>
+              <FaSignOutAlt size={20} />
             </button>
           </div>
         </div>

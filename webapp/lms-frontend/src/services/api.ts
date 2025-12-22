@@ -211,8 +211,12 @@ export const api = {
     }
     return res.json();
   },
-  getSuggestedIps: async (networkId: number | string) => {
-    const res = await fetchWithAuth(`${API_URL}/networks/${networkId}/suggest-ips`, {
+  getSuggestedIps: async (networkId: number | string, limit?: number) => {
+    const url = limit
+      ? `${API_URL}/networks/${networkId}/suggest-ips?limit=${limit}`
+      : `${API_URL}/networks/${networkId}/suggest-ips`;
+
+    const res = await fetchWithAuth(url, {
       headers: getHeaders(),
       credentials: 'include'
     });

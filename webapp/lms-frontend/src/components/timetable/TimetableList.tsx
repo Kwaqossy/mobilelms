@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { FaCalendarAlt, FaClock, FaMapMarkerAlt, FaPlus, FaUser } from 'react-icons/fa';
+import { FaCalendarAlt, FaClock, FaMapMarkerAlt, FaPlus, FaUser, FaFilter, FaSearch, FaChevronLeft, FaChevronRight } from 'react-icons/fa';
 import { api } from '../../services/api';
 import { Badge, Card, CardBody, FAB, Input, Button } from '../ui';
 import type { EventType, TimetableEvent } from '../../types/timetable';
+import TimetableFilters from './TimetableFilters';
 
 type ClosedFilter = 'open' | 'closed' | 'all';
 
@@ -69,6 +70,8 @@ const TimetableList: React.FC = () => {
   const [eventTypes, setEventTypes] = useState<EventType[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Filters
   const [mineOnly, setMineOnly] = useState(true);
   const [overdue, setOverdue] = useState(false);
   const [closed, setClosed] = useState<ClosedFilter>('open');
@@ -76,6 +79,10 @@ const TimetableList: React.FC = () => {
   const [date, setDate] = useState(getTodayString());
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
+
+  // UI State
+  const [showFilters, setShowFilters] = useState(false);
+  const [showSearch, setShowSearch] = useState(false);
 
   useEffect(() => {
     const loadEventTypes = async () => {
@@ -150,77 +157,136 @@ const TimetableList: React.FC = () => {
       .map(([day, items]) => ({ day: Number(day), items }));
   }, [events]);
 
+  const handlePrevDay = () => {
+    const d = new Date(date);
+    d.setDate(d.getDate() - 1);
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    setDate(`${year}-${month}-${day}`);
+  };
+
+  const handleNextDay = () => {
+    const d = new Date(date);
+    d.setDate(d.getDate() + 1);
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    setDate(`${year}-${month}-${day}`);
+  };
+
+  const activeFiltersCount = (closed !== 'open' ? 1 : 0) + (forward !== 7 ? 1 : 0) + (date !== getTodayString() ? 1 : 0);
+
   return (
-    <div className="container">
-      <div style={{ marginBottom: 'var(--spacing-4)' }}>
-        <h1 className="page-title" style={{ marginBottom: 'var(--spacing-2)' }}>Terminarz</h1>
-        <p style={{ color: 'var(--color-text-secondary)', margin: 0 }}>
-          {events.length} {events.length === 1 ? 'zadanie' : 'zadań'}
-        </p>
-      </div>
-
-      <div style={{ display: 'grid', gap: 'var(--spacing-3)', marginBottom: 'var(--spacing-4)' }}>
-        <Input
-          label="Szukaj"
-          placeholder="Tytul, klient, notatka"
-          value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
-        />
-
-        <div style={{ display: 'flex', gap: 'var(--spacing-3)', flexWrap: 'wrap' }}>
-          <div style={{ minWidth: '140px', flex: 1 }}>
-            <label className="form-label">Data startu</label>
-            <input
-              type="date"
-              className="input"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
+    <div className="container" style={{ paddingBottom: '80px' }}>
+      {/* Sticky Header with Date Navigator and Actions */}
+      <div
+        style={{
+          position: 'sticky',
+          top: 0,
+          backgroundColor: 'var(--color-background)',
+          zIndex: 10,
+          padding: 'var(--spacing-3) 0',
+          borderBottom: '1px solid var(--color-border)',
+          marginBottom: 'var(--spacing-3)',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 'var(--spacing-2)'
+        }}
+      >
+        {!showSearch ? (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-3)' }}>
+              <h1 style={{ fontSize: 'var(--font-size-xl)', margin: 0, fontWeight: 'bold' }}>Terminarz</h1>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-1)', backgroundColor: 'var(--color-background-secondary)', borderRadius: 'var(--radius-full)', padding: '2px 8px' }}>
+                <button onClick={handlePrevDay} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px', display: 'flex' }}><FaChevronLeft size={12} /></button>
+                <span style={{ fontSize: 'var(--font-size-sm)', fontWeight: '500' }}>{new Date(date).toLocaleDateString()}</span>
+                <button onClick={handleNextDay} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px', display: 'flex' }}><FaChevronRight size={12} /></button>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 'var(--spacing-1)' }}>
+              <button onClick={() => setShowSearch(true)} className="btn btn-ghost btn-sm" style={{ padding: '8px' }}>
+                <FaSearch />
+              </button>
+              <button onClick={() => setShowFilters(true)} className="btn btn-ghost btn-sm" style={{ padding: '8px', position: 'relative' }}>
+                <FaFilter />
+                {activeFiltersCount > 0 && (
+                  <span style={{
+                    position: 'absolute',
+                    top: '2px',
+                    right: '2px',
+                    width: '8px',
+                    height: '8px',
+                    backgroundColor: 'var(--color-primary)',
+                    borderRadius: '50%',
+                  }} />
+                )}
+              </button>
+            </div>
+          </>
+        ) : (
+          <div style={{ display: 'flex', width: '100%', gap: 'var(--spacing-2)', alignItems: 'center' }}>
+            <Input
+              autoFocus
+              placeholder="Szukaj..."
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              style={{ flex: 1, margin: 0 }}
             />
+            <button onClick={() => { setShowSearch(false); setSearchInput(''); }} className="btn btn-ghost btn-sm">
+              Anuluj
+            </button>
           </div>
-          <div style={{ minWidth: '120px' }}>
-            <label className="form-label">Zakres</label>
-            <select
-              className="form-select"
-              value={forward}
-              onChange={(e) => setForward(Number(e.target.value))}
-            >
-              <option value={1}>Dzisiaj</option>
-              <option value={3}>3 dni</option>
-              <option value={7}>7 dni</option>
-              <option value={14}>14 dni</option>
-            </select>
-          </div>
-          <div style={{ minWidth: '140px' }}>
-            <label className="form-label">Status</label>
-            <select
-              className="form-select"
-              value={closed}
-              onChange={(e) => setClosed(e.target.value as ClosedFilter)}
-            >
-              <option value="open">Otwarte</option>
-              <option value="closed">Zamkniete</option>
-              <option value="all">Wszystkie</option>
-            </select>
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', gap: 'var(--spacing-3)', flexWrap: 'wrap' }}>
-          <Button
-            variant={mineOnly ? 'primary' : 'secondary'}
-            onClick={() => setMineOnly((prev) => !prev)}
-            style={{ flex: 1, minWidth: '140px' }}
-          >
-            {mineOnly ? 'Moje zadania' : 'Wszystkie widoczne'}
-          </Button>
-          <Button
-            variant={overdue ? 'error' : 'secondary'}
-            onClick={() => setOverdue((prev) => !prev)}
-            style={{ flex: 1, minWidth: '140px' }}
-          >
-            {overdue ? 'Zalegle' : 'Pokaz zalegle'}
-          </Button>
-        </div>
+        )}
       </div>
+
+      {/* Quick Chips Row */}
+      <div style={{
+        display: 'flex',
+        gap: 'var(--spacing-2)',
+        overflowX: 'auto',
+        paddingBottom: 'var(--spacing-2)',
+        marginBottom: 'var(--spacing-2)',
+        scrollbarWidth: 'none', // Hide scrollbar Firefox
+        msOverflowStyle: 'none',  // Hide scrollbar IE/Edge
+      }}>
+        <Button
+          size="sm"
+          variant={mineOnly ? 'primary' : 'ghost'}
+          style={{ borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap', border: mineOnly ? 'none' : '1px solid var(--color-border)' }}
+          onClick={() => setMineOnly(prev => !prev)}
+        >
+          Moje zadania
+        </Button>
+        <Button
+          size="sm"
+          variant={overdue ? 'error' : 'ghost'}
+          style={{ borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap', border: overdue ? 'none' : '1px solid var(--color-border)' }}
+          onClick={() => setOverdue(prev => !prev)}
+        >
+          Zaległe
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          style={{ borderRadius: 'var(--radius-full)', whiteSpace: 'nowrap', border: '1px solid var(--color-border)', fontStyle: 'italic', paddingLeft: '8px', paddingRight: '8px' }}
+          onClick={() => setShowFilters(true)}
+        >
+          {events.length} zadań
+        </Button>
+      </div>
+
+      <TimetableFilters
+        isOpen={showFilters}
+        onClose={() => setShowFilters(false)}
+        date={date}
+        setDate={setDate}
+        forward={forward}
+        setForward={setForward}
+        closed={closed}
+        setClosed={setClosed}
+      />
 
       {loading ? (
         <div style={{ textAlign: 'center', padding: 'var(--spacing-12)' }}>
@@ -252,7 +318,12 @@ const TimetableList: React.FC = () => {
                   marginBottom: 'var(--spacing-2)',
                   fontSize: 'var(--font-size-base)',
                   color: 'var(--color-text-secondary)',
-                  textTransform: 'capitalize'
+                  textTransform: 'capitalize',
+                  position: 'sticky',
+                  top: '60px', // Below main header
+                  backgroundColor: 'var(--color-background)',
+                  padding: '4px 0',
+                  zIndex: 5
                 }}
               >
                 {formatDateLabel(day)}
@@ -305,9 +376,10 @@ const TimetableList: React.FC = () => {
                                 </div>
                               ) : null}
                             </div>
-                            <div style={{ display: 'flex', alignItems: 'center', color: 'var(--color-text-tertiary)' }}>
+                            {/* Removed calendar icon on right side to save space or keep cleaner look? Keeping for now but maybe remove if cluttered */}
+                            {/* <div style={{ display: 'flex', alignItems: 'center', color: 'var(--color-text-tertiary)' }}>
                               <FaCalendarAlt />
-                            </div>
+                            </div> */}
                           </div>
                         </CardBody>
                       </Card>
