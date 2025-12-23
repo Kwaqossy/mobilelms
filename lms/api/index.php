@@ -643,6 +643,8 @@ if ($route === '/login' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     handle_get_map_status();
 } elseif ($route === '/ping' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     handle_ping();
+} elseif ($route === '/netdevices' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    handle_get_netdevices();
 } elseif ($route === '/v1/tariffs' && $_SERVER['REQUEST_METHOD'] === 'GET') {
     handle_get_tariffs();
 } elseif (preg_match('/^\/v1\/customers\/(\d+)\/assignments$/', $route, $matches) && $_SERVER['REQUEST_METHOD'] === 'GET') {
@@ -4048,5 +4050,65 @@ function handle_create_customer_assignment($customer_id) {
     } catch (Exception $e) {
         http_response_code(500);
         echo json_encode(['error' => 'Error creating assignment: ' . $e->getMessage()]);
+    }
+}
+
+/**
+ * GET /netdevices - List of network devices
+ */
+function handle_get_netdevices() {
+    global $LMS;
+    api_check_permission('netdev_view');
+
+    try {
+        $params = [];
+        // Support general search 'query' or specific 'name'
+        $search = $_GET['name'] ?? $_GET['query'] ?? '';
+        
+        if (!empty($search)) {
+            // LMS GetNetDevList supports 'name' which is actually a search string
+            // It searches in name, producer, model, location etc if configured in LMS
+            // But standard GetNetDevList might only search name. 
+            // Let's rely on what LMS provides, usually 'name' param acts as a search query.
+            $params['name'] = $search;
+        }
+
+        // Use GetNetDevList to fetch full details
+        $devices = $LMS->GetNetDevList('name,asc', $params);
+
+        $result = [];
+        if (!empty($devices)) {
+            foreach ($devices as $dev) {
+                // GetNetDevList returns metadata keys like 'total', 'order', 'direction'
+                // We must skip them.
+                if (!is_array($dev)) {
+                    continue;
+                }
+
+                // Filter manually if LMS search is too strict, but typically it is wild
+                // If search is provided, we might want to do client-side filtering if API returns too much
+                // or if API doesn't filter enough.
+                // For now pass through what LMS returns.
+
+                $result[] = [
+                    'id' => (int)$dev['id'],
+                    'name' => $dev['name'],
+                    'producer' => $dev['producer'] ?? '',
+                    'model' => $dev['model'] ?? '',
+                    'location' => $dev['location'] ?? '',
+                    'longitude' => isset($dev['longitude']) ? (float)$dev['longitude'] : null,
+                    'latitude' => isset($dev['latitude']) ? (float)$dev['latitude'] : null,
+                    'ports' => (int)($dev['ports'] ?? 0),
+                    'takenports' => (int)($dev['takenports'] ?? 0),
+                ];
+            }
+        }
+
+        header('Content-Type: application/json');
+        echo json_encode(['devices' => $result]);
+
+    } catch (Exception $e) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Error fetching netdevices: ' . $e->getMessage()]);
     }
 }

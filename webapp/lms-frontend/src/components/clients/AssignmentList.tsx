@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Card, CardBody, CardHeader, Badge, Button } from '../ui';
+import { Badge, Button, CollapsibleSection } from '../ui';
 import { api } from '../../services/api';
-import { Plus, Wifi, Tv, Phone, Package, AlertCircle, ArrowDownCircle, ArrowUpCircle } from 'lucide-react';
+import { Plus, Wifi, Tv, Phone, Package, AlertCircle, ArrowDownCircle, ArrowUpCircle, FileText } from 'lucide-react';
 import type { Assignment, AssignmentsResponse } from '../../types/assignments';
 import { SERVICE_TYPE_NAMES, PERIOD_NAMES, formatSpeed, formatDate } from '../../types/assignments';
 
@@ -56,178 +56,166 @@ const AssignmentList: React.FC<AssignmentListProps> = ({
         }
     };
 
-    if (loading) {
-        return (
-            <Card style={{ marginBottom: 'var(--spacing-4)' }}>
-                <CardHeader>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <h3 style={{ margin: 0, fontSize: 'var(--font-size-lg)' }}>Zobowiązania</h3>
-                    </div>
-                </CardHeader>
-                <CardBody>
-                    <div style={{ textAlign: 'center', padding: 'var(--spacing-4)' }}>
-                        <div className="spinner"></div>
-                        <p style={{ marginTop: 'var(--spacing-2)', color: 'var(--color-text-secondary)' }}>
-                            Ładowanie zobowiązań...
-                        </p>
-                    </div>
-                </CardBody>
-            </Card>
-        );
-    }
+    const title = loading
+        ? 'Zobowiązania (0)' // Or '...' but number is safer for parsing if needed, though title is string. 'Zobowiązania' is fine.
+        : `Zobowiązania (${assignments.length})`;
 
     return (
-        <Card style={{ marginBottom: 'var(--spacing-4)' }}>
-            <CardHeader>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <h3 style={{ margin: 0, fontSize: 'var(--font-size-lg)' }}>
-                        Zobowiązania
-                        {assignments.length > 0 && (
-                            <Badge variant="neutral" style={{ marginLeft: 'var(--spacing-2)' }}>
-                                {assignments.length}
-                            </Badge>
-                        )}
-                    </h3>
-                    <Button
-                        variant="primary"
-                        size="sm"
-                        onClick={onAddAssignment}
-                        style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-1)' }}
-                    >
-                        <Plus size={16} />
-                        Dodaj
-                    </Button>
+        <CollapsibleSection
+            title={title}
+            defaultOpen={false}
+            icon={<FileText />}
+        >
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 'var(--spacing-3)' }}>
+                <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={onAddAssignment}
+                    style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-1)' }}
+                >
+                    <Plus size={16} />
+                    Dodaj
+                </Button>
+            </div>
+
+            {loading && (
+                <div style={{ textAlign: 'center', padding: 'var(--spacing-4)' }}>
+                    <div className="spinner"></div>
+                    <p style={{ marginTop: 'var(--spacing-2)', color: 'var(--color-text-secondary)' }}>
+                        Ładowanie zobowiązań...
+                    </p>
                 </div>
-            </CardHeader>
-            <CardBody style={{ padding: 0 }}>
-                {error && (
+            )}
+
+            {error && (
+                <div style={{
+                    padding: 'var(--spacing-4)',
+                    color: 'var(--color-error)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 'var(--spacing-2)'
+                }}>
+                    <AlertCircle size={18} />
+                    {error}
+                </div>
+            )}
+
+            {!loading && !error && assignments.length === 0 && (
+                <div style={{
+                    padding: 'var(--spacing-6)',
+                    textAlign: 'center',
+                    color: 'var(--color-text-secondary)',
+                    backgroundColor: 'var(--color-surface-secondary)',
+                    borderRadius: 'var(--border-radius-md)'
+                }}>
+                    <Package size={48} style={{ marginBottom: 'var(--spacing-2)', opacity: 0.5 }} />
+                    <p style={{ margin: 0 }}>Brak zobowiązań</p>
+                    <p style={{ margin: 'var(--spacing-1) 0 0', fontSize: 'var(--font-size-sm)' }}>
+                        Kliknij "Dodaj" aby przypisać taryfę
+                    </p>
+                </div>
+            )}
+
+            {!loading && !error && assignments.map((assignment, index) => (
+                <div
+                    key={assignment.id}
+                    style={{
+                        padding: 'var(--spacing-3) var(--spacing-4)',
+                        borderBottom: index < assignments.length - 1 ? '1px solid var(--color-border)' : 'none',
+                        backgroundColor: assignment.suspended ? 'var(--color-surface-secondary)' : 'transparent',
+                    }}
+                >
+                    {/* Header */}
                     <div style={{
-                        padding: 'var(--spacing-4)',
-                        color: 'var(--color-error)',
                         display: 'flex',
-                        alignItems: 'center',
-                        gap: 'var(--spacing-2)'
+                        justifyContent: 'space-between',
+                        alignItems: 'flex-start',
+                        marginBottom: 'var(--spacing-2)'
                     }}>
-                        <AlertCircle size={18} />
-                        {error}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-2)' }}>
+                            <Badge variant={getServiceColor(assignment.tariff_type)}>
+                                <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                    {getServiceIcon(assignment.tariff_type)}
+                                    {SERVICE_TYPE_NAMES[assignment.tariff_type || 4] || 'Inne'}
+                                </span>
+                            </Badge>
+                            {assignment.suspended && (
+                                <Badge variant="error">Zawieszone</Badge>
+                            )}
+                        </div>
+                        <div style={{
+                            textAlign: 'right',
+                            fontWeight: 'bold',
+                            color: 'var(--color-text-primary)'
+                        }}>
+                            {assignment.value.toFixed(2)} {assignment.currency}
+                            <div style={{
+                                fontSize: 'var(--font-size-xs)',
+                                fontWeight: 'normal',
+                                color: 'var(--color-text-secondary)'
+                            }}>
+                                {PERIOD_NAMES[assignment.period] || 'miesięcznie'}
+                            </div>
+                        </div>
                     </div>
-                )}
 
-                {!error && assignments.length === 0 && (
+                    {/* Tariff name */}
                     <div style={{
-                        padding: 'var(--spacing-6)',
-                        textAlign: 'center',
-                        color: 'var(--color-text-secondary)'
+                        fontSize: 'var(--font-size-base)',
+                        fontWeight: '500',
+                        color: 'var(--color-text-primary)',
+                        marginBottom: 'var(--spacing-1)'
                     }}>
-                        <Package size={48} style={{ marginBottom: 'var(--spacing-2)', opacity: 0.5 }} />
-                        <p style={{ margin: 0 }}>Brak zobowiązań</p>
-                        <p style={{ margin: 'var(--spacing-1) 0 0', fontSize: 'var(--font-size-sm)' }}>
-                            Kliknij "Dodaj" aby przypisać taryfę
-                        </p>
+                        {assignment.tariff_name || 'Zobowiązanie bez taryfy'}
                     </div>
-                )}
 
-                {assignments.map((assignment, index) => (
-                    <div
-                        key={assignment.id}
-                        style={{
-                            padding: 'var(--spacing-3) var(--spacing-4)',
-                            borderBottom: index < assignments.length - 1 ? '1px solid var(--color-border)' : 'none',
-                            backgroundColor: assignment.suspended ? 'var(--color-surface-secondary)' : 'transparent',
-                        }}
-                    >
-                        {/* Header */}
+                    {/* Speed info for internet tariffs */}
+                    {assignment.tariff_type === 1 && (assignment.downrate > 0 || assignment.uprate > 0) && (
                         <div style={{
                             display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'flex-start',
-                            marginBottom: 'var(--spacing-2)'
+                            gap: 'var(--spacing-3)',
+                            fontSize: 'var(--font-size-sm)',
+                            color: 'var(--color-text-secondary)',
+                            marginTop: 'var(--spacing-1)'
                         }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-2)' }}>
-                                <Badge variant={getServiceColor(assignment.tariff_type)}>
-                                    <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                        {getServiceIcon(assignment.tariff_type)}
-                                        {SERVICE_TYPE_NAMES[assignment.tariff_type || 4] || 'Inne'}
-                                    </span>
-                                </Badge>
-                                {assignment.suspended && (
-                                    <Badge variant="error">Zawieszone</Badge>
-                                )}
-                            </div>
-                            <div style={{
-                                textAlign: 'right',
-                                fontWeight: 'bold',
-                                color: 'var(--color-text-primary)'
-                            }}>
-                                {assignment.value.toFixed(2)} {assignment.currency}
-                                <div style={{
-                                    fontSize: 'var(--font-size-xs)',
-                                    fontWeight: 'normal',
-                                    color: 'var(--color-text-secondary)'
-                                }}>
-                                    {PERIOD_NAMES[assignment.period] || 'miesięcznie'}
-                                </div>
-                            </div>
+                            <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                <ArrowDownCircle size={14} style={{ color: 'var(--color-success)' }} />
+                                {formatSpeed(assignment.downrate)}
+                            </span>
+                            <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                <ArrowUpCircle size={14} style={{ color: 'var(--color-primary)' }} />
+                                {formatSpeed(assignment.uprate)}
+                            </span>
                         </div>
+                    )}
 
-                        {/* Tariff name */}
+                    {/* Dates */}
+                    {(assignment.datefrom > 0 || assignment.dateto > 0) && (
                         <div style={{
-                            fontSize: 'var(--font-size-base)',
-                            fontWeight: '500',
-                            color: 'var(--color-text-primary)',
-                            marginBottom: 'var(--spacing-1)'
+                            fontSize: 'var(--font-size-xs)',
+                            color: 'var(--color-text-tertiary)',
+                            marginTop: 'var(--spacing-2)'
                         }}>
-                            {assignment.tariff_name || 'Zobowiązanie bez taryfy'}
+                            {assignment.datefrom > 0 && `Od: ${formatDate(assignment.datefrom)}`}
+                            {assignment.datefrom > 0 && assignment.dateto > 0 && ' • '}
+                            {assignment.dateto > 0 && `Do: ${formatDate(assignment.dateto)}`}
                         </div>
+                    )}
 
-                        {/* Speed info for internet tariffs */}
-                        {assignment.tariff_type === 1 && (assignment.downrate > 0 || assignment.uprate > 0) && (
-                            <div style={{
-                                display: 'flex',
-                                gap: 'var(--spacing-3)',
-                                fontSize: 'var(--font-size-sm)',
-                                color: 'var(--color-text-secondary)',
-                                marginTop: 'var(--spacing-1)'
-                            }}>
-                                <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                    <ArrowDownCircle size={14} style={{ color: 'var(--color-success)' }} />
-                                    {formatSpeed(assignment.downrate)}
-                                </span>
-                                <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                    <ArrowUpCircle size={14} style={{ color: 'var(--color-primary)' }} />
-                                    {formatSpeed(assignment.uprate)}
-                                </span>
-                            </div>
-                        )}
-
-                        {/* Dates */}
-                        {(assignment.datefrom > 0 || assignment.dateto > 0) && (
-                            <div style={{
-                                fontSize: 'var(--font-size-xs)',
-                                color: 'var(--color-text-tertiary)',
-                                marginTop: 'var(--spacing-2)'
-                            }}>
-                                {assignment.datefrom > 0 && `Od: ${formatDate(assignment.datefrom)}`}
-                                {assignment.datefrom > 0 && assignment.dateto > 0 && ' • '}
-                                {assignment.dateto > 0 && `Do: ${formatDate(assignment.dateto)}`}
-                            </div>
-                        )}
-
-                        {/* Note */}
-                        {assignment.note && (
-                            <div style={{
-                                fontSize: 'var(--font-size-xs)',
-                                color: 'var(--color-text-secondary)',
-                                marginTop: 'var(--spacing-1)',
-                                fontStyle: 'italic'
-                            }}>
-                                {assignment.note}
-                            </div>
-                        )}
-                    </div>
-                ))}
-            </CardBody>
-        </Card>
+                    {/* Note */}
+                    {assignment.note && (
+                        <div style={{
+                            fontSize: 'var(--font-size-xs)',
+                            color: 'var(--color-text-secondary)',
+                            marginTop: 'var(--spacing-1)',
+                            fontStyle: 'italic'
+                        }}>
+                            {assignment.note}
+                        </div>
+                    )}
+                </div>
+            ))}
+        </CollapsibleSection>
     );
 };
 

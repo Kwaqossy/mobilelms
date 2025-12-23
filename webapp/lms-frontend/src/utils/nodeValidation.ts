@@ -57,7 +57,7 @@ export const validateIPAddress = (ip: string): ValidationResult => {
   const [, octet1, octet2, octet3, octet4] = match;
 
   if (!isValidOctet(octet1) || !isValidOctet(octet2) ||
-      !isValidOctet(octet3) || !isValidOctet(octet4)) {
+    !isValidOctet(octet3) || !isValidOctet(octet4)) {
     return { isValid: false, error: 'Każdy oktet IP musi być w zakresie 0-255' };
   }
 
@@ -161,22 +161,7 @@ export const validateGPSCoordinates = (latitude?: number | null, longitude?: num
   return { isValid: true };
 };
 
-/**
- * Waliduje typ urządzenia
- */
-export const validateNodeType = (type: string): ValidationResult => {
-  const validTypes = ['computer', 'router', 'switch', 'server', 'ap', 'other'];
 
-  if (!type) {
-    return { isValid: false, error: 'Typ urządzenia jest wymagany' };
-  }
-
-  if (!validTypes.includes(type)) {
-    return { isValid: false, error: 'Nieprawidłowy typ urządzenia' };
-  }
-
-  return { isValid: true };
-};
 
 /**
  * Waliduje ID sieci

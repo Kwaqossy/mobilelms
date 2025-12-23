@@ -185,6 +185,26 @@ export const api = {
   },
 
   // Networks
+  getNetDevices: async (name?: string) => {
+    const query = name ? `?name=${encodeURIComponent(name)}` : '';
+    const res = await fetchWithAuth(`${API_URL}/netdevices${query}`, {
+      headers: getHeaders(),
+      credentials: 'include'
+    });
+    if (!res.ok) {
+      try {
+        const err = await res.json();
+        throw new Error(err.error || 'Failed to fetch network devices');
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('JSON')) {
+          throw new Error(res.status === 401 ? 'Unauthorized' : 'Failed to fetch network devices');
+        }
+        throw e;
+      }
+    }
+    return res.json();
+  },
+
   getNetworks: async () => {
     const res = await fetchWithAuth(`${API_URL}/networks`, {
       headers: getHeaders(),

@@ -4,6 +4,7 @@ import { Button, Input, CollapsibleSection } from '../ui';
 
 import MacAddressInput from './MacAddressInput';
 import IPSelectionModal from './IPSelectionModal';
+import NetDevSelect from './NetDevSelect';
 import {
     validateNodeName,
     validateIPAddress,
@@ -41,6 +42,11 @@ interface NodeFormData {
     access: 0 | 1;
     warning: 0 | 1;
     reuse: boolean;
+
+    // NetDev fields
+    netdev: number | null;
+    linktype: number;
+    linkspeed: number;
 }
 
 interface FormErrors {
@@ -79,7 +85,10 @@ const NodeFormContent: React.FC<NodeFormContentProps> = ({ clientId, onSuccess, 
         passwd: '',
         access: 1,
         warning: 0,
-        reuse: false
+        reuse: false,
+        netdev: null,
+        linktype: 0,
+        linkspeed: 100000
     });
 
     // Load networks on mount
@@ -329,7 +338,12 @@ const NodeFormContent: React.FC<NodeFormContentProps> = ({ clientId, onSuccess, 
                 login: formData.login.trim() || undefined,
                 passwd: formData.passwd.trim() || undefined,
                 access: formData.access,
-                warning: formData.warning
+                warning: formData.warning,
+
+                // NetDev
+                netdev: formData.netdev || undefined,
+                linktype: formData.linktype,
+                linkspeed: formData.linkspeed
             };
 
             await api.createNode(clientId, submitData);
@@ -935,6 +949,70 @@ const NodeFormContent: React.FC<NodeFormContentProps> = ({ clientId, onSuccess, 
                                 }}
                             />
                         </div>
+
+                        {/* Network Device Link */}
+                        <CollapsibleSection title="Podłączenie do urządzenia sieciowego" defaultOpen={false}>
+                            <div style={{ display: 'grid', gap: 'var(--spacing-4)' }}>
+                                <NetDevSelect
+                                    value={formData.netdev}
+                                    onChange={(val) => setFormData(prev => ({ ...prev, netdev: val }))}
+                                    disabled={loading}
+                                />
+
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--spacing-3)' }}>
+                                    <div>
+                                        <label style={{
+                                            display: 'block',
+                                            marginBottom: 'var(--spacing-1)',
+                                            fontSize: 'var(--font-size-sm)',
+                                            fontWeight: 'var(--font-weight-medium)',
+                                            color: 'var(--color-text-primary)'
+                                        }}>
+                                            Typ medium
+                                        </label>
+                                        <select
+                                            className="form-select"
+                                            value={formData.linktype}
+                                            onChange={(e) => setFormData(prev => ({ ...prev, linktype: Number(e.target.value) }))}
+                                            disabled={loading}
+                                        >
+                                            <option value={0}>Przewodowe</option>
+                                            <option value={1}>Bezprzewodowe</option>
+                                            <option value={2}>Światłowód</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label style={{
+                                            display: 'block',
+                                            marginBottom: 'var(--spacing-1)',
+                                            fontSize: 'var(--font-size-sm)',
+                                            fontWeight: 'var(--font-weight-medium)',
+                                            color: 'var(--color-text-primary)'
+                                        }}>
+                                            Prędkość
+                                        </label>
+                                        <select
+                                            className="form-select"
+                                            value={formData.linkspeed}
+                                            onChange={(e) => setFormData(prev => ({ ...prev, linkspeed: Number(e.target.value) }))}
+                                            disabled={loading}
+                                        >
+                                            <option value={10000}>10 Mbit/s</option>
+                                            <option value={25000}>25 Mbit/s</option>
+                                            <option value={54000}>54 Mbit/s</option>
+                                            <option value={100000}>100 Mbit/s</option>
+                                            <option value={200000}>200 Mbit/s</option>
+                                            <option value={300000}>300 Mbit/s</option>
+                                            <option value={1000000}>1 Gbit/s</option>
+                                            <option value={10000000}>10 Gbit/s</option>
+                                            <option value={40000000}>40 Gbit/s</option>
+                                            <option value={0}>Nieznana</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        </CollapsibleSection>
 
                         <CollapsibleSection title="Uwierzytelnianie i status">
                             <div style={{ display: 'grid', gap: 'var(--spacing-4)' }}>

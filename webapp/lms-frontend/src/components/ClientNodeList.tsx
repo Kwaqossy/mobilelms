@@ -1,6 +1,6 @@
 import React from 'react';
-import { FaPlus } from 'react-icons/fa';
-import { Button } from './ui';
+import { FaPlus, FaLaptop } from 'react-icons/fa';
+import { Button, CollapsibleSection } from './ui';
 import NodeItem, { type Node } from './NodeItem';
 
 interface NodeListProps {
@@ -11,11 +11,12 @@ interface NodeListProps {
 
 const ClientNodeList: React.FC<NodeListProps> = ({ nodes, onAddNode, onNodeClick }) => {
     return (
-        <div style={{ marginTop: 'var(--spacing-4)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--spacing-3)' }}>
-                <h3 style={{ margin: 0, fontSize: 'var(--font-size-lg)' }}>
-                    Komputery ({nodes.length})
-                </h3>
+        <CollapsibleSection
+            title={`Komputery (${nodes.length})`}
+            defaultOpen={false}
+            icon={<FaLaptop />}
+        >
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 'var(--spacing-3)' }}>
                 <Button
                     variant="success"
                     size="sm"
@@ -38,7 +39,7 @@ const ClientNodeList: React.FC<NodeListProps> = ({ nodes, onAddNode, onNodeClick
                     <div style={{
                         textAlign: 'center',
                         padding: 'var(--spacing-6)',
-                        backgroundColor: 'var(--color-background-tertiary)',
+                        backgroundColor: 'var(--color-surface-secondary)',
                         borderRadius: 'var(--border-radius-md)',
                         color: 'var(--color-text-secondary)'
                     }}>
@@ -46,7 +47,7 @@ const ClientNodeList: React.FC<NodeListProps> = ({ nodes, onAddNode, onNodeClick
                     </div>
                 )}
             </div>
-        </div>
+        </CollapsibleSection>
     );
 };
 
