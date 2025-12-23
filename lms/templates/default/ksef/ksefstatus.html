@@ -1,0 +1,54 @@
+{extends file="layout.html"}
+{block name=title}LMS: {$layout.pagetitle|striphtml}{/block}
+{block name=module_content}
+<H1>{$layout.pagetitle}</H1>
+
+<TABLE class="lmsbox lms-ui-background-cycle">
+    <THEAD>
+        <TR>
+            <TD>{trans("Invoice")}</TD>
+            <TD>{trans("Date")}</TD>
+            <TD>{trans("Customer")}</TD>
+            <TD>{trans("KSeF Number")}</TD>
+            <TD>{trans("Reference Number")}</TD>
+            <TD>{trans("Status")}</TD>
+            <TD>{trans("Description")}</TD>
+            <TD>&nbsp;</TD>
+        </TR>
+    </THEAD>
+    <TBODY>
+        {foreach $invoices as $invoice}
+        <TR class="highlight">
+            <TD><A href="?m=invoice&id={$invoice.id}">{$invoice.fullnumber}</A></TD>
+            <TD>{$invoice.cdate|date_format:"Y-m-d H:i"}</TD>
+            <TD>{$invoice.customername|truncate:40:"...":true}</TD>
+            <TD>{$invoice.ksefnumber|default:"-"}</TD>
+            <TD>{$invoice.refnumber}</TD>
+            <TD>
+                {if $invoice.status == 0}
+                <img src="img/wait.gif" alt="{trans(" Pending")}"> {trans("Pending")}
+                {elseif $invoice.status == 1}
+                <img src="img/network.gif" alt="{trans(" Sent")}"> {trans("Sent")}
+                {elseif $invoice.status == 2}
+                <img src="img/confirm.gif" alt="{trans(" Accepted")}"> {trans("Accepted")}
+                {elseif $invoice.status == 3}
+                <img src="img/warning.png" alt="{trans(" Error")}"> {trans("Error")}
+                {/if}
+            </TD>
+            <TD>{$invoice.statusdescription}</TD>
+            <TD>
+                {if $invoice.status == 2}
+                <A href="?m=ksefstatus&action=download_upo&id={$invoice.id}">{trans("Download UPO")}</A>
+                {/if}
+            </TD>
+        </TR>
+        {foreachelse}
+        <TR>
+            <TD colspan="8" class="empty-table">
+                {trans("No invoices sent to KSeF yet.")}
+            </TD>
+        </TR>
+        {/foreach}
+    </TBODY>
+</TABLE>
+{/block}

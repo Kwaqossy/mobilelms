@@ -46,6 +46,8 @@
   - Format błędów
   - Przykłady użycia (curl, JavaScript)
 
+- **[AI_NAMING_GUIDE.md](./AI_NAMING_GUIDE.md)** - Uproszczone nazewnictwo (węzły/komputery/urządzenia) dla agentów AI
+
 - **[MOBILE_APP_REFERENCE.md](./MOBILE_APP_REFERENCE.md)** - Referencja dla Aplikacji Mobilnej
   - Struktura bazy danych (customers, nodes, networks, macs)
   - Statusy klientów i stany komputerów (access, warning/notice, lastonline)
@@ -98,7 +100,23 @@
   - Jak dodawać pliki z częściowo ignorowanych katalogów
   - Checklist przed commitem
 
+### Moduły i Integracje
+
+- **[KSEF.md](./KSEF.md)** - Integracja z Krajowym Systemem e-Faktur
+  - Architektura integracji
+  - Konfiguracja tokenu KSeF
+  - Moduły wysyłania i statusu faktur
+  - Skrypty CLI (sync, send)
+  - API KSeF 2.0
+
+- **[KSEF_CODING_STANDARDS.md](./KSEF_CODING_STANDARDS.md)** - Standardy kodowania KSeF
+  - Wzorce zgodne z LMS
+  - Struktura plików
+  - Konwencje nazewnictwa
+  - Checklist przed commitem
+
 ### Dla Product Owner / Project Manager
+
 
 - **[TODO.md](./TODO.md)** - Lista zadań i roadmapa
   - Priorytety (Wysoki/Średni/Niski)
